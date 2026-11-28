@@ -17,6 +17,8 @@ interface ObjectAudioOptions {
   onSoundEnd?: (audioId?: string) => void;
   /** Object-specific guard, e.g. the Kettle's idle presentation state. */
   canStart?: () => boolean;
+  /** Fetch the asset before the first gesture; used by the Kettle's 14 MB clip. */
+  preload?: boolean;
   label?: string;
 }
 
@@ -52,6 +54,7 @@ export function useObjectAudio(
     reset: (event: Event) => void;
   } | null>(null);
   const playbackPending = useRef(false);
+  const playbackStarted = useRef(false);
   const [playing, setPlaying] = useState(false);
 
   const ensureAudio = useCallback(() => {
@@ -60,14 +63,19 @@ export function useObjectAudio(
     if (!asset) return null;
 
     const audio = new Audio();
-    audio.preload = 'none';
+    audio.preload = optionsRef.current.preload ? 'auto' : 'none';
     audio.src = asset.url;
     audio.volume = asset.volume;
+    if (optionsRef.current.preload) audio.load();
 
     const resetPlayback = (event: Event) => {
       playbackPending.current = false;
       setPlaying(false);
-      if (event.type === 'ended' || event.type === 'pause' || event.type === 'error') {
+      if (
+        playbackStarted.current &&
+        (event.type === 'ended' || event.type === 'pause' || event.type === 'error')
+      ) {
+        playbackStarted.current = false;
         optionsRef.current.onSoundEnd?.(interactionRef.current?.audioId);
       }
     };
@@ -80,6 +88,10 @@ export function useObjectAudio(
     return audio;
   }, []);
 
+  useEffect(() => {
+    if (optionsRef.current.preload) ensureAudio();
+  }, [ensureAudio]);
+
   const trigger = useCallback((capture?: InteractionCapture) => {
     const config = interactionRef.current;
     const audio = ensureAudio();
@@ -89,10 +101,11 @@ export function useObjectAudio(
     if (playbackPending.current || !audio.paused || (optionsRef.current.canStart?.() === false)) return;
 
     playbackPending.current = true;
+    playbackStarted.current = true;
     setPlaying(true);
     audio.currentTime = 0;
     void audio.play().then(() => {
-      if (audioRef.current !== audio) return;
+      if (audioRef.current !== audio || audio.paused) return;
       playbackPending.current = false;
       optionsRef.current.onSoundStart?.({
         objectId: config.objectId,
@@ -106,6 +119,7 @@ export function useObjectAudio(
     }).catch((error: unknown) => {
       if (audioRef.current !== audio) return;
       playbackPending.current = false;
+      playbackStarted.current = false;
       setPlaying(false);
       console.warn(`[${optionsRef.current.label ?? config.id}] audio playback was blocked:`, error);
     });
@@ -129,6 +143,7 @@ export function useObjectAudio(
     audioRef.current = null;
     listenersRef.current = null;
     playbackPending.current = false;
+    playbackStarted.current = false;
   }, []);
 
   return { playing, trigger, getAudioElement, stopAudio };
