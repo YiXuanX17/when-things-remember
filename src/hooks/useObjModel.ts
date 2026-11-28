@@ -71,6 +71,56 @@ export function useObjModel(
      */
     mtlLoader.setResourcePath(mtlUrl.replace(/[^/]+$/, ''));
 
+    const acceptObj = (obj: THREE.Object3D) => {
+      if (cancelled || settled) return;
+      loadedObject = obj;
+      obj.traverse((child) => {
+        if ((child as THREE.Mesh).isMesh) {
+          const mesh = child as THREE.Mesh;
+          mesh.castShadow = false;
+          mesh.receiveShadow = true;
+        }
+      });
+      finish();
+    };
+
+    const loadRawObj = (url: string) => {
+      objLoader.load(url, acceptObj, undefined, () => fail(`Failed to load OBJ: ${url}`));
+    };
+
+    const loadObj = (url: string) => {
+      if (!url.endsWith('.gz')) {
+        loadRawObj(url);
+        return;
+      }
+      const rawUrl = url.slice(0, -3);
+      const DecompressionStreamCtor = (
+        window as unknown as {
+          DecompressionStream?: new (format: 'gzip') => TransformStream;
+        }
+      ).DecompressionStream;
+      if (!DecompressionStreamCtor) {
+        loadRawObj(rawUrl);
+        return;
+      }
+
+      manager.itemStart(url);
+      fetch(url)
+        .then((response) => {
+          if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
+          const stream = response.body.pipeThrough(new DecompressionStreamCtor('gzip'));
+          return new Response(stream).text();
+        })
+        .then((text) => {
+          manager.itemEnd(url);
+          acceptObj(objLoader.parse(text));
+        })
+        .catch(() => {
+          manager.itemEnd(url);
+          if (!cancelled && !settled) loadRawObj(rawUrl);
+        });
+    };
+
     mtlLoader.load(
       mtlUrl,
       (materials) => {
@@ -97,23 +147,7 @@ export function useObjModel(
         });
 
         objLoader.setMaterials(materials);
-        objLoader.load(
-          objUrl,
-          (obj) => {
-            if (cancelled || settled) return;
-            loadedObject = obj;
-            obj.traverse((child) => {
-              if ((child as THREE.Mesh).isMesh) {
-                const mesh = child as THREE.Mesh;
-                mesh.castShadow = false;
-                mesh.receiveShadow = true;
-              }
-            });
-            finish();
-          },
-          undefined,
-          () => fail(`Failed to load OBJ: ${objUrl}`)
-        );
+        loadObj(objUrl);
       },
       undefined,
       () => fail(`Failed to load MTL: ${mtlUrl}`)

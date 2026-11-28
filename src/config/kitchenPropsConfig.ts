@@ -43,7 +43,7 @@ export interface KitchenPropConfig {
 export const kitchenPropsConfig: readonly KitchenPropConfig[] = [
   {
     id: 'pan',
-    objUrl: assetUrl('assets/props/pan/17_11_2026.obj'),
+    objUrl: assetUrl('assets/props/pan/17_11_2026.obj.gz'),
     mtlUrl: assetUrl('assets/props/pan/17_11_2026.mtl'),
     aoUrl: assetUrl('assets/props/pan/textures/ef8b70dfbb4f0ece01cf55fa1857ae4d.jpg'),
     anchor: [-0.02, -2.19, -0.56],
@@ -59,7 +59,7 @@ export const kitchenPropsConfig: readonly KitchenPropConfig[] = [
   },
   {
     id: 'phone',
-    objUrl: assetUrl('assets/props/phone/Old%20Motorola%F0%9F%A4%98.obj'),
+    objUrl: assetUrl('assets/props/phone/Old%20Motorola%F0%9F%A4%98.obj.gz'),
     mtlUrl: assetUrl('assets/props/phone/Old_Motorola%F0%9F%A4%98.mtl'),
     // v2.16: current P0 = [0.298880, -2.0505, -0.452165]; Plate anchor is
     // [-0.2172, -2.0338, -0.2055]. The current world-space bounding box after
@@ -81,7 +81,7 @@ export const kitchenPropsConfig: readonly KitchenPropConfig[] = [
   },
   {
     id: 'plate',
-    objUrl: assetUrl('assets/props/plate/16_11_2026.obj'),
+    objUrl: assetUrl('assets/props/plate/16_11_2026.obj.gz'),
     mtlUrl: assetUrl('assets/props/plate/16_11_2026.mtl'),
     aoUrl: assetUrl('assets/props/plate/textures/970c3777b805bee5e5c0e426746e7d0e.jpg'),
     anchor: [-0.2172, -2.0338, -0.2055],
@@ -95,7 +95,7 @@ export const kitchenPropsConfig: readonly KitchenPropConfig[] = [
   },
   {
     id: 'notebook',
-    objUrl: assetUrl('assets/props/notebook/notebook.obj'),
+    objUrl: assetUrl('assets/props/notebook/notebook.obj.gz'),
     mtlUrl: assetUrl('assets/props/notebook/notebook.mtl'),
     aoUrl: assetUrl('assets/props/notebook/textures/59a778deceadb96931f8cb653d42d975.jpg'),
     // Moved toward the Kettle along the island corner; this point is on the

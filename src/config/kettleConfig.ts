@@ -12,7 +12,7 @@ export const kettleConfig = {
    * Both are byte-identical copies of the source files at
    *   ~/Desktop/when things remember/kettle/
    */
-  objUrl: assetUrl('assets/kettle/Tea%20kettle.obj'),
+  objUrl: assetUrl('assets/kettle/Tea%20kettle.obj.gz'),
   mtlUrl: assetUrl('assets/kettle/Tea_kettle.mtl'),
 
   /**
