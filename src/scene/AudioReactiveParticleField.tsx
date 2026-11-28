@@ -15,6 +15,7 @@ import { PARTICLE_LAYER } from './renderLayers';
 const PARTICLE_COUNT = 16000;
 const RIBBON_COUNT = 6;
 const FIELD_DISTANCE = 3.35;
+const BACKDROP_LOCAL_Z = -0.55;
 
 function mulberry32(seed: number) {
   let value = seed >>> 0;
@@ -166,12 +167,15 @@ const fragmentShader = /* glsl */ `
   }
 `;
 
+// Draw the backdrop as a full-screen clip-space quad. Unlike a world-space
+// plane, this cannot reveal side gaps at any aspect ratio or after a resize.
+// z = 1 keeps it behind the particle field without disturbing depth state.
 const backdropVertexShader = /* glsl */ `
   precision highp float;
   varying vec2 vUv;
   void main() {
     vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    gl_Position = vec4(position.xy * 2.0, 1.0, 1.0);
   }
 `;
 
@@ -220,7 +224,6 @@ export function AudioReactiveParticleField({
   const groupRef = useRef<THREE.Group>(null);
   const backdropRef = useRef<THREE.Mesh>(null);
   const pointsRef = useRef<THREE.Points>(null);
-  const anchored = useRef(false);
   const forward = useRef(new THREE.Vector3());
 
   const analyserRef = useRef<AnalyserNode | null>(null);
@@ -270,7 +273,8 @@ export function AudioReactiveParticleField({
       }),
     [uniforms]
   );
-  const backdropGeometry = useMemo(() => new THREE.PlaneGeometry(7.2, 4.4), []);
+  // NDC quad vertices; the backdrop vertex shader writes clip space directly.
+  const backdropGeometry = useMemo(() => new THREE.PlaneGeometry(1, 1), []);
   const backdropMaterial = useMemo(
     () =>
       new THREE.ShaderMaterial({
@@ -405,16 +409,14 @@ export function AudioReactiveParticleField({
     points.visible = true;
     backdrop.visible = true;
 
-    if (active && !anchored.current) {
-      camera.getWorldDirection(forward.current);
-      group.position
-        .copy(camera.position)
-        .addScaledVector(forward.current, FIELD_DISTANCE);
-      group.quaternion.copy(camera.quaternion);
-      anchored.current = true;
-    } else if (!active) {
-      anchored.current = false;
-    }
+    // Keep the particle layer anchored to the live camera. The backdrop itself
+    // is in clip space, so viewport size and camera projection cannot expose
+    // uncovered edges.
+    camera.getWorldDirection(forward.current);
+    group.position
+      .copy(camera.position)
+      .addScaledVector(forward.current, FIELD_DISTANCE);
+    group.quaternion.copy(camera.quaternion);
 
     opacityRef.current = smooth(opacityRef.current, targetOpacity, 3.5, dt);
     if (!active && opacityRef.current < 0.001) opacityRef.current = 0;
@@ -485,7 +487,7 @@ export function AudioReactiveParticleField({
         ref={backdropRef}
         geometry={backdropGeometry}
         material={backdropMaterial}
-        position={[0, 0, -0.55]}
+        position={[0, 0, BACKDROP_LOCAL_Z]}
         visible={false}
         frustumCulled={false}
       />
