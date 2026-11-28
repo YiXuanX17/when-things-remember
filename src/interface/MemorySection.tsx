@@ -50,7 +50,12 @@ export function MemorySection({
     () =>
       fragment.description
         .split('\n')
-        .flatMap((line) => wrapText(line, maxDescriptionChars)),
+        .flatMap((line) =>
+          wrapText(line, maxDescriptionChars).map((text) => ({
+            text,
+            isAttribution: line.startsWith('-'),
+          }))
+        ),
     [fragment.description, maxDescriptionChars]
   );
 
@@ -71,7 +76,7 @@ export function MemorySection({
    */
   const descOffsets = useMemo(
     () =>
-      computeLetterOffsets(descLines.join(' '), `desc-${fragment.id}`, {
+      computeLetterOffsets(descLines.map((line) => line.text).join(' '), `desc-${fragment.id}`, {
         amount: wheelConfig.letterDisplacement,
         rotation: wheelConfig.letterRotation,
         baseline: wheelConfig.letterBaseline,
@@ -152,7 +157,7 @@ export function MemorySection({
 
           const lineStart = descLines
             .slice(0, lineIndex - 1)
-            .reduce((total, l) => total + l.length + 1, 0);
+            .reduce((total, l) => total + l.text.length + 1, 0);
 
           const tspans = descText.querySelectorAll('tspan');
           tspans.forEach((tspan, charIndex) => {
@@ -241,17 +246,17 @@ export function MemorySection({
 
         {/* Description — fragmented letterforms. */}
         {descLines.map((line, lineIndex) => {
+          // Attribution lines sit one extra line-height below the quote,
+          // matching the existing 01 NOTEBOOK treatment for every entry.
           const y =
             30 +
             lineIndex * wheelConfig.descriptionLineHeight +
-            (fragment.id === 'persona' && lineIndex > 0
-              ? wheelConfig.descriptionLineHeight
-              : 0);
+            (line.isAttribution ? wheelConfig.descriptionLineHeight : 0);
           // The offset index of this line's first character within the
           // whole sentence.
           const lineStart = descLines
             .slice(0, lineIndex)
-            .reduce((total, l) => total + l.length + 1, 0);
+            .reduce((total, l) => total + l.text.length + 1, 0);
 
           return (
             <text
@@ -269,7 +274,7 @@ export function MemorySection({
                 textShadow: globalTextShadow,
               }}
             >
-              {Array.from(line).map((char, charIndex) => {
+              {Array.from(line.text).map((char, charIndex) => {
                 const offsetIndex = lineStart + charIndex;
                 const o = descOffsets[offsetIndex];
 

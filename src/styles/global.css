@@ -715,6 +715,15 @@ canvas {
   margin: 0 0 1.2rem;
 }
 
+/* Only flagged entries use this opening-statement treatment. */
+.story-panel__lead--statement {
+  font-family: var(--serif);
+  font-size: calc(var(--story-body-size) + 6px);
+  font-weight: 700;
+  line-height: 1.35;
+  color: #f0f0ed;
+}
+
 .story-panel__stat {
   margin: 0.4rem 0 1.8rem;
 }

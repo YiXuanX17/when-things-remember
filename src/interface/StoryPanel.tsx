@@ -85,11 +85,21 @@ export function StoryPanel({ fragment, onClose }: StoryPanelProps) {
               bodyRef.current = node;
             }}
           >
-            <p className="story-panel__body story-panel__lead">{story.lead}</p>
-            <div className="story-panel__stat">
-              <strong className="story-panel__stat-number">{story.emphasis}</strong>
-              <span className="story-panel__stat-label">{story.emphasisLabel}</span>
-            </div>
+            {story.lead && (
+              <p
+                className={`story-panel__body story-panel__lead${
+                  story.leadEmphasis ? ' story-panel__lead--statement' : ''
+                }`}
+              >
+                {story.lead}
+              </p>
+            )}
+            {story.emphasis && (
+              <div className="story-panel__stat">
+                <strong className="story-panel__stat-number">{story.emphasis}</strong>
+                <span className="story-panel__stat-label">{story.emphasisLabel}</span>
+              </div>
+            )}
             {story.paragraphs.map((paragraph) => (
               <p className="story-panel__body story-panel__paragraph" key={paragraph.slice(0, 32)}>
                 {paragraph}
