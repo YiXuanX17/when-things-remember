@@ -12,7 +12,7 @@
 
   /* v2.2: a single restrained glyph shadow; no container halo or scrim. */
   --chalk: #f0f0ed;
-  --shadow: 0 1.3px 9.1px rgba(30, 30, 28, 0.375);
+  --shadow: 0 1.4px 7px rgba(25, 23, 21, 0.6);
   --shadow-soft: var(--shadow);
 
   --serif: 'Instrument Serif', 'Iowan Old Style', Georgia, serif;
@@ -47,6 +47,7 @@ body,
 body {
   font-family: var(--sans);
   color: var(--ivory);
+  text-shadow: var(--shadow);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overscroll-behavior: none;
@@ -771,6 +772,14 @@ canvas {
   background: rgba(240, 240, 237, 0.1);
   border-color: rgba(240, 240, 237, 0.5);
   color: #f0f0ed;
+}
+
+.story-panel--reading .story-panel__close {
+  position: absolute;
+  top: 2.4rem;
+  right: 0.9rem;
+  margin-top: 0;
+  z-index: 2;
 }
 
 /* ------------------------------------------------------------------

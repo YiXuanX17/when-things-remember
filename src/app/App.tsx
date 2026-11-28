@@ -762,7 +762,7 @@ export default function App() {
 
       {!sceneReady && (
         <div className="loading-state" role="status" aria-live="polite">
-          <p className="loading-state__label">Loading the kitchen {loadProgress}%</p>
+          <p className="loading-state__label">Loading your memories {loadProgress}%</p>
           <span className="loading-state__rule" />
         </div>
       )}

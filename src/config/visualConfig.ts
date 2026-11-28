@@ -283,9 +283,9 @@ export const soundEchoConfig = {
  * ------------------------------------------------------------------ */
 
 export const textShadowConfig = {
-  color: 'rgba(30, 30, 28, 0.375)',
-  blur: 9.1,
-  offsetY: 1.3,
+  color: 'rgba(25, 23, 21, 0.6)',
+  blur: 7,
+  offsetY: 1.4,
   offsetX: 0,
 } as const;
 

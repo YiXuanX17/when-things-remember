@@ -4,15 +4,8 @@ import {
   valueNoise1D,
   wrapText,
 } from './letterOffsets';
-import { wheelConfig } from '../config/visualConfig';
+import { globalTextShadow, wheelConfig } from '../config/visualConfig';
 import type { MemoryFragment } from '../data/memoryFragments';
-
-/**
- * v2.9.1: Memory Wheel text shadow only. The v2.9 34.5% opacity is raised
- * by 25% to 43.125%; offset and blur are unchanged. Other text shadows keep
- * their own values, each raised by the same relative 25%.
- */
-const MEMORY_TEXT_SHADOW = '0 1.3px 9.1px rgba(30, 30, 28, 0.43125)';
 
 interface MemorySectionProps {
   fragment: MemoryFragment;
@@ -227,7 +220,7 @@ export function MemorySection({
             fontSize: wheelConfig.titleFontSize,
             fontWeight: 700,
             letterSpacing: '0.13em',
-            textShadow: MEMORY_TEXT_SHADOW,
+            textShadow: globalTextShadow,
           }}
         >
           {titleChars.map((char, i) => {
@@ -273,7 +266,7 @@ export function MemorySection({
                 fontSize: wheelConfig.descriptionFontSize,
                 fontWeight: 400,
                 letterSpacing: `${wheelConfig.descriptionTrackingEm}em`,
-                textShadow: MEMORY_TEXT_SHADOW,
+                textShadow: globalTextShadow,
               }}
             >
               {Array.from(line).map((char, charIndex) => {
