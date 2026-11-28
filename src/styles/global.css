@@ -634,7 +634,9 @@ canvas {
 }
 
 .story-panel__content {
-  --story-body-size: clamp(0.85rem, 1.15vw, 1rem);
+  --story-body-size: calc(clamp(0.85rem, 1.15vw, 1rem) + 2px);
+  --story-title-size: calc(clamp(1.9rem, 3.4vw, 2.9rem) + 2px);
+  --story-stat-size: calc(clamp(2.4rem, 5vw, 3.6rem) + 2px);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -643,6 +645,17 @@ canvas {
   max-width: min(30rem, 42vw);
   max-height: calc(100vh - 4.8rem);
   padding: 2.4rem 0;
+}
+
+.story-panel.story-panel--reading {
+  justify-content: center;
+  padding-inline: clamp(1.5rem, 6vw, 6rem);
+}
+
+.story-panel--reading .story-panel__content {
+  width: min(44rem, 100%);
+  max-width: min(44rem, 100%);
+  margin-inline: auto;
 }
 
 .story-panel__index {
@@ -659,7 +672,7 @@ canvas {
   margin: 0 0 1.4rem;
   font-family: var(--serif);
   font-weight: 400;
-  font-size: clamp(1.9rem, 3.4vw, 2.9rem);
+  font-size: var(--story-title-size);
   line-height: 1.08;
   letter-spacing: 0.03em;
   color: #f0f0ed;
@@ -707,7 +720,7 @@ canvas {
 .story-panel__stat-number {
   display: block;
   font-family: var(--serif);
-  font-size: clamp(2.4rem, 5vw, 3.6rem);
+  font-size: var(--story-stat-size);
   font-weight: 700;
   line-height: 1;
   letter-spacing: 0.01em;

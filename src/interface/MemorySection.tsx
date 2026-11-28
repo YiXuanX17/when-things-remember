@@ -248,7 +248,12 @@ export function MemorySection({
 
         {/* Description — fragmented letterforms. */}
         {descLines.map((line, lineIndex) => {
-          const y = 30 + lineIndex * wheelConfig.descriptionLineHeight;
+          const y =
+            30 +
+            lineIndex * wheelConfig.descriptionLineHeight +
+            (fragment.id === 'persona' && lineIndex > 0
+              ? wheelConfig.descriptionLineHeight
+              : 0);
           // The offset index of this line's first character within the
           // whole sentence.
           const lineStart = descLines

@@ -59,7 +59,12 @@ export function StoryPanel({ fragment, onClose }: StoryPanelProps) {
   const story = fragment.story;
 
   return (
-    <div className="story-panel" role="dialog" aria-modal="false" data-no-wheel>
+    <div
+      className={`story-panel${story ? ' story-panel--reading' : ''}`}
+      role="dialog"
+      aria-modal="false"
+      data-no-wheel
+    >
       <div className="story-panel__veil" onClick={onClose} data-no-wheel />
       <div className="story-panel__content" ref={panelRef}>
         <span className="story-panel__index">
