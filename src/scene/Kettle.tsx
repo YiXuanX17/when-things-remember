@@ -107,7 +107,6 @@ export const Kettle = forwardRef<KettlePresentationHandle, KettleProps>(
         onSoundStart,
         onSoundEnd,
         canStart: () => presentationMode.current === 'idle',
-        preload: true,
         label: 'Kettle',
       }
     );
@@ -593,6 +592,7 @@ export const Kettle = forwardRef<KettlePresentationHandle, KettleProps>(
                 object={object}
                 onPointerDown={handlePointerDown}
                 onClick={handleClick}
+                onDoubleClick={handleClick}
               />
             )}
 
@@ -609,6 +609,7 @@ export const Kettle = forwardRef<KettlePresentationHandle, KettleProps>(
                 onPointerDown={isPresented ? undefined : handlePointerDown}
                 onPointerMove={handlePointerMove}
                 onClick={handleClick}
+                onDoubleClick={handleClick}
                 onPointerOver={handlePointerOver}
                 onPointerOut={handlePointerOut}
                 visible={false}
