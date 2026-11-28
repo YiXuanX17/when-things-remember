@@ -16,7 +16,7 @@ interface StoryPanelProps {
 export function StoryPanel({ fragment, onClose }: StoryPanelProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
-  const bodyRef = useRef<HTMLParagraphElement>(null);
+  const bodyRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     const panel = panelRef.current;
@@ -56,6 +56,7 @@ export function StoryPanel({ fragment, onClose }: StoryPanelProps) {
   }, [fragment, onClose]);
 
   if (!fragment) return null;
+  const story = fragment.story;
 
   return (
     <div className="story-panel" role="dialog" aria-modal="false" data-no-wheel>
@@ -69,11 +70,40 @@ export function StoryPanel({ fragment, onClose }: StoryPanelProps) {
           ).padStart(2, '0')}
         </span>
         <h2 className="story-panel__title" ref={titleRef}>
-          {fragment.title}
+          {story?.heading ?? fragment.title}
         </h2>
-        <p className="story-panel__body" ref={bodyRef}>
-          {fragment.description}
-        </p>
+        {story ? (
+          <div
+            className="story-panel__scroll"
+            data-no-wheel
+            ref={(node) => {
+              bodyRef.current = node;
+            }}
+          >
+            <p className="story-panel__body story-panel__lead">{story.lead}</p>
+            <div className="story-panel__stat">
+              <strong className="story-panel__stat-number">{story.emphasis}</strong>
+              <span className="story-panel__stat-label">{story.emphasisLabel}</span>
+            </div>
+            {story.paragraphs.map((paragraph) => (
+              <p className="story-panel__body story-panel__paragraph" key={paragraph.slice(0, 32)}>
+                {paragraph}
+              </p>
+            ))}
+            <p className="story-panel__reference">
+              <strong>Reference:</strong> {story.reference}
+            </p>
+          </div>
+        ) : (
+          <p
+            className="story-panel__body"
+            ref={(node) => {
+              bodyRef.current = node;
+            }}
+          >
+            {fragment.description}
+          </p>
+        )}
         <button className="story-panel__close" onClick={onClose} data-no-wheel>
           close
         </button>

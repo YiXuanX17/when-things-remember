@@ -54,7 +54,10 @@ export function MemorySection({
    * instead of running off the side of the screen.
    */
   const descLines = useMemo(
-    () => wrapText(fragment.description, maxDescriptionChars),
+    () =>
+      fragment.description
+        .split('\n')
+        .flatMap((line) => wrapText(line, maxDescriptionChars)),
     [fragment.description, maxDescriptionChars]
   );
 
