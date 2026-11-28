@@ -308,6 +308,7 @@ canvas {
   text-indent: 0.42em;
   text-transform: uppercase;
   color: rgba(120, 106, 86, 0.62);
+  text-shadow: none;
 }
 
 .loading-state__rule {
@@ -780,6 +781,16 @@ canvas {
   right: 0.9rem;
   margin-top: 0;
   z-index: 2;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  text-shadow: 0 1px 5px rgba(20, 18, 16, 0.75);
+}
+
+.story-panel--reading .story-panel__close:hover {
+  background: transparent;
+  border-color: transparent;
+  color: #f0f0ed;
 }
 
 /* ------------------------------------------------------------------
