@@ -39,7 +39,7 @@ export const kettleConfig = {
    *   ~/Desktop/when things remember/kettle_sound.wav
    * — 16-bit PCM, 48 kHz, stereo, 75.8 s.
    */
-  audioUrl: assetUrl('assets/audio/kettle_sound.wav'),
+  audioUrl: assetUrl('assets/audio/kettle_sound.m4a'),
 
   /**
    * Existing Memory Wheel fragment associated with this recording. The

@@ -116,6 +116,7 @@ function KitchenProp({
     asset: audioAsset,
     onSoundStart,
     onSoundEnd,
+    preload: !!audioAsset,
     label: config.id,
   });
 

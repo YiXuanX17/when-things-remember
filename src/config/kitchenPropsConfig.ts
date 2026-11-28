@@ -111,7 +111,7 @@ export const kitchenPropsConfig: readonly KitchenPropConfig[] = [
     // original measured presentation scale, so repeated selection cannot compound.
     foregroundScaleMultiplier: 1.75,
     // Exact current copy of ~/Desktop/when things remember/notebook.wav.
-    audioUrl: assetUrl('assets/audio/notebook.wav'),
+    audioUrl: assetUrl('assets/audio/notebook.m4a'),
     volume: 0.85,
     memoryId: 'persona',
   },

@@ -226,6 +226,12 @@ export function AudioReactiveParticleField({
   const analyserRef = useRef<AnalyserNode | null>(null);
   const dataRef = useRef<Uint8Array<ArrayBuffer> | null>(null);
   const bandsRef = useRef<FrequencyBands | null>(null);
+  const audioRuntimeRef = useRef<{
+    context: AudioContext;
+    analyser: AnalyserNode;
+    sources: WeakMap<HTMLAudioElement, MediaElementAudioSourceNode>;
+    connected: HTMLAudioElement | null;
+  } | null>(null);
 
   const lowRef = useRef(0);
   const midRef = useRef(0);
@@ -304,29 +310,55 @@ export function AudioReactiveParticleField({
     [geometry, material, backdropGeometry, backdropMaterial]
   );
 
-  // One analyser for the entire presentation lifecycle. The audio element is
-  // owned by Kettle; this only observes it and routes it to the destination.
+  // One analyser and one AudioContext for the whole component lifetime.
+  // A MediaElementAudioSourceNode can only be created once per audio element,
+  // so keep it per element and reconnect it across presentations.
   useEffect(() => {
-    if (!audioElement) return;
+    if (!audioElement) {
+      const runtime = audioRuntimeRef.current;
+      if (runtime?.connected) {
+        runtime.sources.get(runtime.connected)?.disconnect();
+        runtime.connected = null;
+      }
+      analyserRef.current = null;
+      return;
+    }
+
     const AudioContextCtor =
       window.AudioContext ??
       (window as unknown as { webkitAudioContext?: typeof AudioContext })
         .webkitAudioContext;
     if (!AudioContextCtor) return;
 
-    const context = new AudioContextCtor();
-    const analyser = context.createAnalyser();
-    analyser.fftSize = 1024;
-    analyser.smoothingTimeConstant = 0.72;
-
-    let source: MediaElementAudioSourceNode | null = null;
-    try {
-      source = context.createMediaElementSource(audioElement);
-      source.connect(analyser);
+    let runtime = audioRuntimeRef.current;
+    if (!runtime) {
+      const context = new AudioContextCtor();
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 1024;
+      analyser.smoothingTimeConstant = 0.72;
       analyser.connect(context.destination);
-    } catch {
-      void context.close();
-      return;
+      runtime = { context, analyser, sources: new WeakMap(), connected: null };
+      audioRuntimeRef.current = runtime;
+    }
+
+    const { context, analyser } = runtime;
+    if (runtime.connected && runtime.connected !== audioElement) {
+      runtime.sources.get(runtime.connected)?.disconnect();
+      runtime.connected = null;
+    }
+    if (runtime.connected !== audioElement) {
+      let source = runtime.sources.get(audioElement);
+      if (!source) {
+        try {
+          source = context.createMediaElementSource(audioElement);
+          runtime.sources.set(audioElement, source);
+        } catch {
+          analyserRef.current = null;
+          return;
+        }
+      }
+      source.connect(analyser);
+      runtime.connected = audioElement;
     }
 
     const binCount = analyser.frequencyBinCount;
@@ -343,16 +375,19 @@ export function AudioReactiveParticleField({
       high: band(2000, 8000),
     };
     void context.resume().catch(() => {});
-
-    return () => {
-      source?.disconnect();
-      analyser.disconnect();
-      void context.close();
-      analyserRef.current = null;
-      dataRef.current = null;
-      bandsRef.current = null;
-    };
   }, [audioElement]);
+
+  useEffect(() => () => {
+    const runtime = audioRuntimeRef.current;
+    if (!runtime) return;
+    if (runtime.connected) runtime.sources.get(runtime.connected)?.disconnect();
+    runtime.analyser.disconnect();
+    void runtime.context.close();
+    audioRuntimeRef.current = null;
+    analyserRef.current = null;
+    dataRef.current = null;
+    bandsRef.current = null;
+  }, []);
 
   useFrame((_, delta) => {
     const points = pointsRef.current;

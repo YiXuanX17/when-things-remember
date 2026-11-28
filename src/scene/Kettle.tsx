@@ -107,6 +107,7 @@ export const Kettle = forwardRef<KettlePresentationHandle, KettleProps>(
         onSoundStart,
         onSoundEnd,
         canStart: () => presentationMode.current === 'idle',
+        preload: true,
         label: 'Kettle',
       }
     );
