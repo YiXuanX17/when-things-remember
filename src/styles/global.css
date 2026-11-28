@@ -1,0 +1,736 @@
+/* ==================================================================
+   WHEN THINGS REMEMBER
+   Global styles — warm ivory, editorial typography, soft focus.
+   ================================================================== */
+
+:root {
+  --ivory: #f0f0ed;
+  --beige: #e5e5e2;
+  --off-white: #f8f8f6;
+  --warm-grey: #a2a29f;
+  --charcoal: #282827;
+
+  /* v2.2: a single restrained glyph shadow; no container halo or scrim. */
+  --chalk: #f0f0ed;
+  --shadow: 0 1.3px 9.1px rgba(30, 30, 28, 0.375);
+  --shadow-soft: var(--shadow);
+
+  --serif: 'Instrument Serif', 'Iowan Old Style', Georgia, serif;
+  --sans: 'Instrument Sans', 'Helvetica Neue', system-ui, sans-serif;
+  --mono: 'JetBrains Mono', 'SF Mono', ui-monospace, 'Courier New', monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/*
+ * The application background.
+ *
+ * This is a warm ivory, never black. The WebGL canvas sits on top of it
+ * and clears to the same colour, so while the point cloud is loading
+ * the page reads as an empty warm room rather than a switched-off
+ * screen. A black background here was the direct cause of the
+ * "occasionally turns completely black" report.
+ */
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--chalk);
+}
+
+body {
+  font-family: var(--sans);
+  color: var(--ivory);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overscroll-behavior: none;
+}
+
+canvas {
+  display: block;
+  touch-action: none;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ------------------------------------------------------------------
+   App shell
+   ------------------------------------------------------------------ */
+
+.app {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--chalk);
+  cursor: none !important;
+}
+
+.app * {
+  cursor: none !important;
+}
+
+.app__canvas {
+  position: absolute;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+
+.app[data-scene-ready='true'] .app__canvas {
+  opacity: 1;
+}
+
+/* Off-screen but focusable entry point for keyboard users. */
+.app__enter-button,
+.app__kettle-button {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+  background: transparent;
+}
+
+.app__enter-button:focus-visible,
+.app__kettle-button:focus-visible {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: auto;
+  height: auto;
+  clip: auto;
+  padding: 12px 28px;
+  border: 1px solid rgba(240, 240, 237, 0.4);
+  border-radius: 2px;
+  background: rgba(30, 30, 28, 0.7);
+  color: var(--ivory);
+  font-family: var(--sans);
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  backdrop-filter: blur(6px);
+}
+
+/* ------------------------------------------------------------------
+   ENTRANCE — typography floating over the canvas
+   ------------------------------------------------------------------ */
+
+.entrance {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+  padding: 0 6vw;
+  transition: opacity 0.2s linear;
+  opacity: 1;
+}
+
+/*
+ * The entrance text starts invisible.
+ *
+ * This rule applies from the very first paint — before React has
+ * committed, before GSAP has run its first tick — so the type never
+ * appears at full opacity for a frame and then jumps to zero. GSAP
+ * animates `opacity` and `transform` from this hidden state upwards.
+ *
+ * The `will-change` hints are declared here so the compositor promotes
+ * these elements before the animation starts, avoiding a first-frame
+ * layout/paint hitch.
+ */
+.entrance__eyebrow,
+.entrance__title-line,
+.entrance__subtitle {
+  opacity: 0;
+  transform: translateY(14px);
+  will-change: transform, opacity;
+}
+
+/* No entrance scrim: glyph shadows must not become a dark backing cloud. */
+
+/*
+ * Once the entrance has been dismissed the overlay steps out of the way.
+ * The delay lets the GSAP particle dissolution finish before the layer
+ * is taken out of the render tree entirely.
+ */
+.entrance--hidden {
+  pointer-events: none;
+  transition: opacity 0s linear 3s, visibility 0s linear 3s;
+  visibility: hidden;
+}
+
+/*
+ * The composition is centred as one stacked group: the small upper
+ * line, the three-line title, then the small lower instruction. It is
+ * centred by flexbox rather than by absolute coordinates, so it stays
+ * balanced at any viewport size.
+ */
+.entrance__inner {
+  position: relative;
+  /* Above the shade pool painted by `.entrance::before`. */
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: min(1080px, 92vw);
+  text-align: center;
+}
+
+/* The quiet introductory sentence that sits above the title.
+ * Its final size/tracking are fitted to the rendered title width in Entrance.tsx;
+ * this value is the pre-fit size and keeps the line single and centred.
+ */
+.entrance__eyebrow {
+  --support-font-size: clamp(1rem, 1.7vw, 1.38rem);
+  position: relative;
+  margin: 0 0 clamp(1.5rem, 3.2vw, 2.6rem);
+  font-family: var(--sans);
+  font-weight: 500;
+  font-size: var(--support-font-size);
+  line-height: 1.6;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  /* v2.4: supporting copy joins the title on pure white. */
+  color: #ffffff;
+  text-shadow: var(--shadow);
+}
+
+/*
+ * The title, set one phrase per line in Instrument Serif. Each line steps
+ * down in brightness — pure white at the top, through a soft light grey
+ * to a quieter grey at the bottom.
+ */
+.entrance__title {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: clamp(2.2rem, 6.2vw, 4.6rem);
+  line-height: 1.02;
+  letter-spacing: 0.01em;
+  text-shadow: var(--shadow);
+}
+
+.entrance__title-line {
+  display: block;
+}
+
+/* First line — the brightest. */
+.entrance__title-line:nth-child(1) {
+  color: #ffffff;
+}
+
+/* Second line — a soft, very light grey. */
+.entrance__title-line:nth-child(2) {
+  color: #e5e3e0;
+}
+
+/* Third line — the quietest. */
+.entrance__title-line:nth-child(3) {
+  color: #cbc9c6;
+}
+
+/* The small descriptive sentence below the title.
+ * Like the eyebrow, its rendered glyph width is fitted to the title by JS.
+ */
+.entrance__subtitle {
+  --support-font-size: clamp(0.88rem, 1.5vw, 1.15rem);
+  position: relative;
+  margin: clamp(2rem, 4.4vw, 3.2rem) 0 0;
+  font-family: var(--sans);
+  font-weight: 700;
+  font-size: var(--support-font-size);
+  line-height: 1.5;
+  letter-spacing: 0.28em;
+  text-transform: none;
+  white-space: nowrap;
+  /* v2.4: both supporting lines are pure white; the title keeps its grey progression. */
+  color: #ffffff;
+  text-shadow: var(--shadow);
+}
+
+/* ------------------------------------------------------------------
+   LOADING STATE
+   ------------------------------------------------------------------ */
+
+/*
+ * A restrained warm loading indicator, shown until the point cloud has
+ * been parsed and the first frame has been drawn.
+ *
+ * It sits on the warm ivory background rather than on black, and it is
+ * deliberately quiet — a thin rule that breathes, not a spinner.
+ */
+.loading-state {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.1rem;
+  pointer-events: none;
+}
+
+.loading-state__label {
+  font-family: var(--sans);
+  font-size: 0.6rem;
+  font-weight: 400;
+  letter-spacing: 0.42em;
+  text-indent: 0.42em;
+  text-transform: uppercase;
+  color: rgba(120, 106, 86, 0.62);
+}
+
+.loading-state__rule {
+  display: block;
+  width: 92px;
+  height: 1px;
+  background: linear-gradient(
+    to right,
+    rgba(120, 106, 86, 0) 0%,
+    rgba(120, 106, 86, 0.42) 50%,
+    rgba(120, 106, 86, 0) 100%
+  );
+  animation: loading-breathe 2.4s ease-in-out infinite;
+}
+
+@keyframes loading-breathe {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scaleX(0.7);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+/* ------------------------------------------------------------------
+   ERROR STATE
+   ------------------------------------------------------------------ */
+
+/*
+ * A visible, recoverable fallback. If the point cloud cannot be loaded
+ * or the WebGL context is lost, the viewer sees an explanation and a
+ * retry button rather than a black screen.
+ */
+.error-state {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 0 8vw;
+  text-align: center;
+  background: var(--chalk);
+}
+
+.error-state__title {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: clamp(1.4rem, 3vw, 2.1rem);
+  color: #323230;
+}
+
+.error-state__body {
+  margin: 0;
+  max-width: 32rem;
+  font-family: var(--sans);
+  font-size: 0.86rem;
+  line-height: 1.7;
+  color: rgba(50, 50, 48, 0.76);
+}
+
+.error-state__retry {
+  margin-top: 0.6rem;
+  padding: 0.6rem 1.4rem;
+  border: 1px solid rgba(50, 50, 48, 0.32);
+  border-radius: 2px;
+  background: transparent;
+  color: #323230;
+  font-family: var(--sans);
+  font-size: 0.6rem;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition:
+    background 0.3s ease,
+    border-color 0.3s ease;
+}
+
+.error-state__retry:hover {
+  background: rgba(50, 50, 48, 0.07);
+  border-color: rgba(50, 50, 48, 0.5);
+}
+
+/* ------------------------------------------------------------------
+   MEMORY WHEEL
+   ------------------------------------------------------------------ */
+
+.memory-wheel {
+  position: absolute;
+  z-index: 20;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+}
+
+.memory-wheel--open {
+  pointer-events: none;
+  visibility: visible;
+}
+
+.memory-wheel__svg { pointer-events: none; }
+.memory-section { pointer-events: auto; }
+
+.memory-wheel__svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  /*
+   * Fades the wheel's arc out towards the top and bottom edges of the
+   * screen. Done with a CSS mask rather than an SVG one so it always
+   * lands on the screen's edges, whatever the wheel's geometry does.
+   */
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    #000 16%,
+    #000 84%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    #000 16%,
+    #000 84%,
+    transparent 100%
+  );
+}
+
+/*
+ * A soft scrim along the left edge. The wheel's text crosses bright
+ * parts of the photogrammetry — white cabinets, the window — and cream
+ * type on white is unreadable. The scrim is a gradient rather than a
+ * panel so it never reads as a box.
+ */
+.memory-wheel::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: min(58vw, 760px);
+  background: linear-gradient(
+    to right,
+    rgba(30, 30, 28, 0.72) 0%,
+    rgba(30, 30, 28, 0.58) 34%,
+    rgba(30, 30, 28, 0.36) 62%,
+    rgba(30, 30, 28, 0.12) 84%,
+    rgba(30, 30, 28, 0) 100%
+  );
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.7s ease;
+}
+
+.memory-wheel--open::before {
+  opacity: 1;
+}
+
+.memory-section {
+  cursor: pointer;
+}
+
+/*
+ * The scaler group holds the focus-driven scale. Its origin is the
+ * section's own anchor point on the wheel's circle, so a section grows
+ * out of its place on the arc rather than sliding away from it.
+ */
+.memory-section__scaler {
+  transform-box: fill-box;
+  transform-origin: center;
+  /* Duration is supplied by wheelConfig.activeTransitionMs in MemorySection. */
+  transition:
+    transform 0.38s cubic-bezier(0.22, 0.61, 0.36, 1),
+    opacity 0.38s ease;
+}
+
+.memory-wheel__hint {
+  position: absolute;
+  left: 2.2rem;
+  bottom: 1.8rem;
+  font-family: var(--sans);
+  font-size: 0.56rem;
+  letter-spacing: 0.36em;
+  text-transform: uppercase;
+  color: rgba(240, 240, 237, 0.28);
+  text-shadow: var(--shadow);
+  transition: opacity 0.6s ease;
+}
+
+.memory-wheel--open .memory-wheel__hint {
+  opacity: 0;
+}
+
+/* ------------------------------------------------------------------
+   SOUND ECHO — transparent long-press target and original global cursor.
+   Water-ripple artwork remains removed.
+   ------------------------------------------------------------------ */
+
+/* Keep the established ~500ms / 12px gesture affordance transparent. */
+.sound-echo__press-target {
+  position: fixed;
+  z-index: 25;
+  width: var(--sound-echo-hit-size, 240px);
+  height: var(--sound-echo-hit-size, 240px);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.sound-echo__press-target--leaving {
+  pointer-events: none;
+}
+
+/* Original 54px concentric cursor; pointer-events stay transparent to R3F. */
+.sound-echo__hold-cursor {
+  position: fixed;
+  z-index: 70;
+  width: 54px;
+  height: 54px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 0.28s ease;
+  will-change: left, top;
+  visibility: visible;
+}
+
+.sound-echo__hold-cursor--hidden {
+  opacity: 0;
+  visibility: hidden;
+}
+
+/* One wrapper scales both circles for the existing 500ms hold response. */
+.sound-echo__hold-cursor__scale {
+  position: absolute;
+  inset: 0;
+  transform: scale(var(--hold-scale, 1));
+  transform-origin: 50% 50%;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.sound-echo__hold-cursor__halo,
+.sound-echo__hold-cursor__core {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  border-radius: 50%;
+  background: #ffffff;
+  transform: translate(-50%, -50%);
+}
+
+.sound-echo__hold-cursor__halo {
+  width: 54px;
+  height: 54px;
+  opacity: 0.49;
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(255, 255, 255, 0.55) 38%,
+    rgba(255, 255, 255, 0.18) 64%,
+    rgba(255, 255, 255, 0) 82%
+  );
+  filter: blur(1.05px);
+}
+
+.sound-echo__hold-cursor__core {
+  width: 28.8px;
+  height: 28.8px;
+  opacity: 0.35;
+  transform-origin: 50% 50%;
+  animation: sound-echo-cursor-breathe 1.5s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes sound-echo-cursor-breathe {
+  0%, 100% {
+    transform: translate(-50%, -50%) scale(0.8);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(1.3);
+    opacity: 0.85;
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .sound-echo__hold-cursor {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------------
+   STORY PANEL
+   ------------------------------------------------------------------ */
+
+.story-panel {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding-left: clamp(4rem, 14vw, 16rem);
+  pointer-events: none;
+}
+
+.story-panel__veil {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  background: radial-gradient(
+    ellipse 70% 80% at 22% 50%,
+    rgba(30, 30, 28, 0.72) 0%,
+    rgba(30, 30, 28, 0.34) 45%,
+    rgba(30, 30, 28, 0) 78%
+  );
+  backdrop-filter: blur(2px);
+}
+
+.story-panel__content {
+  position: relative;
+  pointer-events: auto;
+  max-width: min(30rem, 42vw);
+  padding: 2.4rem 0;
+}
+
+.story-panel__index {
+  display: block;
+  font-family: var(--sans);
+  font-size: 0.6rem;
+  letter-spacing: 0.34em;
+  color: rgba(240, 240, 237, 0.5);
+  text-shadow: var(--shadow);
+  margin-bottom: 1.1rem;
+}
+
+.story-panel__title {
+  margin: 0 0 1.4rem;
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: clamp(1.9rem, 3.4vw, 2.9rem);
+  line-height: 1.08;
+  letter-spacing: 0.03em;
+  color: #f0f0ed;
+  text-shadow: var(--shadow);
+}
+
+.story-panel__body {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: clamp(0.85rem, 1.15vw, 1rem);
+  line-height: 1.78;
+  letter-spacing: 0.015em;
+  color: rgba(240, 240, 237, 0.82);
+  text-shadow: var(--shadow);
+}
+
+.story-panel__close {
+  margin-top: 2rem;
+  padding: 0.6rem 1.3rem;
+  border: 1px solid rgba(240, 240, 237, 0.28);
+  border-radius: 2px;
+  background: rgba(240, 240, 237, 0.04);
+  color: rgba(240, 240, 237, 0.78);
+  font-family: var(--sans);
+  font-size: 0.6rem;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition:
+    background 0.35s ease,
+    border-color 0.35s ease,
+    color 0.35s ease;
+}
+
+.story-panel__close:hover {
+  background: rgba(240, 240, 237, 0.1);
+  border-color: rgba(240, 240, 237, 0.5);
+  color: #f0f0ed;
+}
+
+/* ------------------------------------------------------------------
+   Responsive
+   ------------------------------------------------------------------ */
+
+@media (max-width: 760px) {
+  .entrance {
+    padding: 0 8vw;
+  }
+
+  .story-panel {
+    padding-left: 7vw;
+    padding-right: 7vw;
+  }
+
+  .story-panel__content {
+    max-width: none;
+  }
+
+  .entrance__title {
+    font-size: clamp(1.6rem, 11vw, 3rem);
+  }
+
+  .entrance__eyebrow {
+    --support-font-size: clamp(0.78rem, 2.9vw, 1rem);
+  }
+
+  .entrance__subtitle {
+    --support-font-size: clamp(0.72rem, 2.5vw, 0.95rem);
+  }
+}
+
+/* Respect reduced-motion preferences: keep the scene, drop the movement. */
+@media (prefers-reduced-motion: reduce) {
+  .entrance__title-line,
+  .entrance__eyebrow,
+  .entrance__subtitle {
+    animation: none;
+  }
+}

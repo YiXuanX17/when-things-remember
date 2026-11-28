@@ -1,0 +1,14 @@
+node_modules/
+dist/
+backups/
+.DS_Store
+*.log
+.env
+.env.*
+!.env.example
+*.local
+.vite/
+tsconfig.tsbuildinfo
+docs/
+scripts/
+OPEN_LOCAL.command
