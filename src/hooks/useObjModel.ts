@@ -10,19 +10,18 @@ export interface LoadedModel {
 }
 
 /**
- * Loads an OBJ together with its MTL and original textures.
+ * Loads an OBJ together with its MTL and every dependent texture.
  *
- * The `.mtl` references its textures with relative paths (e.g.
- * `textures/abc.jpg`), so the MTL is fetched from the OBJ's own directory
- * and Three resolves the texture paths against the MTL's base URL.
- *
- * Materials are left otherwise untouched — the original maps, colour and
- * photogrammetry imperfections are preserved as authored.
+ * The single LoadingManager covers the MTL file, all textures created by
+ * `materials.preload()`, and the OBJ file. `onReady` fires only after that
+ * manager is idle, so callers never see a model before its materials exist.
  */
 export function useObjModel(
   objUrl: string,
   mtlUrl: string,
-  onLoaded?: (model: LoadedModel) => void
+  onLoaded?: (model: LoadedModel) => void,
+  onReady?: () => void,
+  onError?: (message: string) => void
 ): { object: THREE.Object3D | null; loading: boolean; error: string | null } {
   const [object, setObject] = useState<THREE.Object3D | null>(null);
   const [loading, setLoading] = useState(true);
@@ -30,75 +29,79 @@ export function useObjModel(
 
   useEffect(() => {
     let cancelled = false;
+    let settled = false;
+    let managerDone = false;
+    let loadedObject: THREE.Object3D | null = null;
+    const textured: string[] = [];
     const manager = new THREE.LoadingManager();
 
     setLoading(true);
     setError(null);
 
+    const fail = (message: string) => {
+      if (settled || cancelled) return;
+      settled = true;
+      setError(message);
+      setLoading(false);
+      onError?.(message);
+      onReady?.();
+    };
+
+    const finish = () => {
+      if (!managerDone || !loadedObject || settled || cancelled) return;
+      settled = true;
+      setObject(loadedObject);
+      setLoading(false);
+      onLoaded?.({ object: loadedObject, texturedMaterials: textured });
+      onReady?.();
+    };
+
+    manager.onLoad = () => {
+      managerDone = true;
+      finish();
+    };
+    manager.onError = (url) => fail(`Failed to load asset: ${url}`);
+
     const mtlLoader = new MTLLoader(manager);
     const objLoader = new OBJLoader(manager);
 
     /**
-     * The MTL references its textures with relative paths
-     * (e.g. `textures/abc.jpg`). MTLLoader only resolves those against a
-     * resource path, so it is set to the directory the MTL lives in —
-     * otherwise the loader treats the path as a material property.
+     * The MTL references its textures with relative paths, so the loader
+     * resolves them against the directory the MTL lives in.
      */
     mtlLoader.setResourcePath(mtlUrl.replace(/[^/]+$/, ''));
 
     mtlLoader.load(
       mtlUrl,
       (materials) => {
-        if (cancelled) return;
+        if (cancelled || settled) return;
 
+        // Starts every MTL texture request on the shared manager.
         materials.preload();
 
-        const textured: string[] = [];
-
-        /**
-         * `MaterialCreator` keeps the materials it built in a `materials`
-         * object keyed by name. (`materialsArray` is only populated by
-         * `getAsArray()`, which `preload()` does not call.)
-         */
         const created = (
-          materials as unknown as {
-            materials: Record<string, THREE.Material>;
-          }
+          materials as unknown as { materials: Record<string, THREE.Material> }
         ).materials;
 
         Object.values(created).forEach((material) => {
           const mat = material as THREE.MeshStandardMaterial;
           if (mat.map) {
             textured.push(material.name);
-            // Photogrammetry albedo maps are already lit; keeping them in
-            // sRGB is correct for the textures shipped with this project.
             mat.map.colorSpace = THREE.SRGBColorSpace;
             mat.map.anisotropy = 8;
-            mat.map.needsUpdate = true;
           }
-          if (mat.normalMap) {
-            mat.normalMap.colorSpace = THREE.NoColorSpace;
-            mat.normalMap.needsUpdate = true;
-          }
-          if (mat.aoMap) {
-            mat.aoMap.colorSpace = THREE.NoColorSpace;
-            mat.aoMap.needsUpdate = true;
-          }
-          if (mat.roughnessMap) {
-            mat.roughnessMap.colorSpace = THREE.NoColorSpace;
-            mat.roughnessMap.needsUpdate = true;
-          }
+          if (mat.normalMap) mat.normalMap.colorSpace = THREE.NoColorSpace;
+          if (mat.aoMap) mat.aoMap.colorSpace = THREE.NoColorSpace;
+          if (mat.roughnessMap) mat.roughnessMap.colorSpace = THREE.NoColorSpace;
           mat.needsUpdate = true;
         });
 
         objLoader.setMaterials(materials);
-
         objLoader.load(
           objUrl,
           (obj) => {
-            if (cancelled) return;
-
-            // Ensure shadows receive properly across the merged mesh.
+            if (cancelled || settled) return;
+            loadedObject = obj;
             obj.traverse((child) => {
               if ((child as THREE.Mesh).isMesh) {
                 const mesh = child as THREE.Mesh;
@@ -106,46 +109,20 @@ export function useObjModel(
                 mesh.receiveShadow = true;
               }
             });
-
-            setObject(obj);
-            setLoading(false);
-            onLoaded?.({ object: obj, texturedMaterials: textured });
+            finish();
           },
           undefined,
-          (err) => {
-            if (cancelled) return;
-            console.error('[useObjModel] OBJ failed to load:', objUrl, err);
-            setError(
-              `Failed to load OBJ: ${objUrl}${
-                err instanceof Error ? ` — ${err.message}` : ''
-              }`
-            );
-            setLoading(false);
-          }
+          () => fail(`Failed to load OBJ: ${objUrl}`)
         );
       },
       undefined,
-      (err) => {
-        if (cancelled) return;
-        console.error(
-          '[useObjModel] MTL failed to load:',
-          mtlUrl,
-          err,
-          err instanceof Error ? err.stack : ''
-        );
-        setError(
-          `Failed to load MTL: ${mtlUrl}${
-            err instanceof Error ? ` — ${err.message}` : ''
-          }`
-        );
-        setLoading(false);
-      }
+      () => fail(`Failed to load MTL: ${mtlUrl}`)
     );
 
     return () => {
       cancelled = true;
     };
-  }, [objUrl, mtlUrl, onLoaded]);
+  }, [objUrl, mtlUrl, onLoaded, onReady, onError]);
 
   return { object, loading, error };
 }

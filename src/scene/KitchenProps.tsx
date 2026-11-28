@@ -48,6 +48,8 @@ interface KitchenPropsProps {
   ) => () => void;
   onSoundStart?: (echo: SoundEchoTrigger) => void;
   onSoundEnd?: (audioId?: string) => void;
+  onModelReady?: (objectId: string) => void;
+  onModelError?: (objectId: string, message: string) => void;
 }
 
 const FOREGROUND_TARGET_RADIUS = 0.66;
@@ -71,6 +73,8 @@ function KitchenProp({
   onRegisterPresentation,
   onSoundStart,
   onSoundEnd,
+  onModelReady,
+  onModelError,
 }: {
   config: KitchenPropConfig;
 } & KitchenPropsProps) {
@@ -121,15 +125,21 @@ function KitchenProp({
   });
 
   const onLoaded = useCallback(({ object: loadedObject }: { object: THREE.Object3D; texturedMaterials: string[] }) => {
-    if (!config.aoUrl) return;
+    const ready = () => onModelReady?.(config.id);
+    if (!config.aoUrl) {
+      ready();
+      return;
+    }
     const aoMap = new THREE.TextureLoader().load(
       config.aoUrl,
+      ready,
       undefined,
-      undefined,
-      (error) => console.warn(`[KitchenProps] AO map failed to load: ${config.aoUrl}`, error)
+      () => {
+        onModelError?.(config.id, `Failed to load AO map: ${config.aoUrl}`);
+        ready();
+      }
     );
     aoMap.colorSpace = THREE.NoColorSpace;
-    aoMap.needsUpdate = true;
 
     loadedObject.traverse((child) => {
       const mesh = child as THREE.Mesh;
@@ -142,8 +152,20 @@ function KitchenProp({
         standard.needsUpdate = true;
       });
     });
-  }, [config.aoUrl]);
-  const { object } = useObjModel(config.objUrl, config.mtlUrl, onLoaded);
+  }, [config.aoUrl, config.id, onModelError, onModelReady]);
+
+  const handleModelError = useCallback((message: string) => {
+    onModelError?.(config.id, message);
+    onModelReady?.(config.id);
+  }, [config.id, onModelError, onModelReady]);
+
+  const { object } = useObjModel(
+    config.objUrl,
+    config.mtlUrl,
+    onLoaded,
+    undefined,
+    handleModelError
+  );
 
   useEffect(() => {
     if (object) enableLayerDeep(object, BACKGROUND_LAYER);

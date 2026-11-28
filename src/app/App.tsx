@@ -234,14 +234,20 @@ export default function App() {
 
   const [sceneReady, setSceneReady] = useState(false);
   const [backgroundReady, setBackgroundReady] = useState(false);
+  const [modelsReady, setModelsReady] = useState(false);
+  const [modelReadyCount, setModelReadyCount] = useState(0);
+  const [pointCloudLoaded, setPointCloudLoaded] = useState(false);
+  const [firstFrameDrawn, setFirstFrameDrawn] = useState(false);
   const sceneReadyRef = useRef(false);
   const pointCloudLoadedRef = useRef(false);
   const firstFrameDrawnRef = useRef(false);
+  const modelReadyRef = useRef<Set<string>>(new Set());
   const queuedEntrance = useRef(false);
   const readinessFrames = useRef<number[]>([]);
 
   const finishSceneReadiness = useCallback(() => {
     if (!pointCloudLoadedRef.current || !firstFrameDrawnRef.current) return;
+    if (!modelsReady) return;
     if (sceneReadyRef.current) return;
 
     readinessFrames.current.push(requestAnimationFrame(() => {
@@ -250,15 +256,17 @@ export default function App() {
         setSceneReady(true);
       }));
     }));
-  }, []);
+  }, [modelsReady]);
 
   const handlePointCloudReady = useCallback(() => {
     pointCloudLoadedRef.current = true;
+    setPointCloudLoaded(true);
     finishSceneReadiness();
   }, [finishSceneReadiness]);
 
   const handleFirstPointCloudFrame = useCallback(() => {
     firstFrameDrawnRef.current = true;
+    setFirstFrameDrawn(true);
     finishSceneReadiness();
   }, [finishSceneReadiness]);
 
@@ -275,6 +283,18 @@ export default function App() {
   const handleFatalError = useCallback((message: string) => {
     setFatalError(message);
   }, []);
+
+  const handleModelReady = useCallback((objectId: string) => {
+    if (modelReadyRef.current.has(objectId)) return;
+    modelReadyRef.current.add(objectId);
+    setModelReadyCount(modelReadyRef.current.size);
+    if (modelReadyRef.current.size >= 5) setModelsReady(true);
+  }, []);
+
+  const handleModelError = useCallback((objectId: string, message: string) => {
+    handleFatalError(`${objectId}: ${message}`);
+    handleModelReady(objectId);
+  }, [handleFatalError, handleModelReady]);
 
   const handleEffectReady = useCallback((effect: FrostedGlassEffect) => {
     effectRef.current = effect;
@@ -625,6 +645,9 @@ export default function App() {
   const presentationActive = presentationPhase !== 'idle';
   const wheelRequiresFreeze = wheelPhase !== 'closed' || !!selected;
   const backgroundFrozen = presentationActive || wheelRequiresFreeze;
+  const loadProgress = Math.min(100, Math.round(
+    ((modelReadyCount + (pointCloudLoaded ? 1 : 0) + (firstFrameDrawn ? 1 : 0)) / 7) * 100
+  ));
 
   const handleIntroReady = useCallback(() => {
     updatePhase('introReady');
@@ -701,6 +724,8 @@ export default function App() {
           onInteract={registerKettle}
           onSoundStart={showSoundEcho}
           onSoundEnd={handleSoundEnd}
+          onModelReady={handleModelReady}
+          onModelError={handleModelError}
         />
         <KitchenProps
           active={isInteractive}
@@ -711,6 +736,8 @@ export default function App() {
           onRegisterPresentation={registerPresentationObject}
           onSoundStart={showSoundEcho}
           onSoundEnd={handleSoundEnd}
+          onModelReady={handleModelReady}
+          onModelError={handleModelError}
         />
 
         <CameraController
@@ -734,7 +761,10 @@ export default function App() {
       </Canvas>
 
       {!sceneReady && (
-        <span className="visually-hidden" role="status">Loading the kitchen</span>
+        <div className="loading-state" role="status" aria-live="polite">
+          <p className="loading-state__label">Loading the kitchen {loadProgress}%</p>
+          <span className="loading-state__rule" />
+        </div>
       )}
 
       <Entrance

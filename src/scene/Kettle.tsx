@@ -51,6 +51,9 @@ interface KettleProps {
   onObjectSelect?: (objectId: string) => void;
   /** Disable invisible-target pointer-down while the Kettle is foregrounded. */
   isPresented?: boolean;
+  /** Fires once the OBJ, MTL and every dependent texture are ready. */
+  onModelReady?: (objectId: string) => void;
+  onModelError?: (objectId: string, message: string) => void;
 }
 
 
@@ -88,6 +91,8 @@ export const Kettle = forwardRef<KettlePresentationHandle, KettleProps>(
       idleResponseEnabled = true,
       onObjectSelect,
       isPresented = false,
+      onModelReady,
+      onModelError,
     },
     ref
   ) {
@@ -169,6 +174,14 @@ export const Kettle = forwardRef<KettlePresentationHandle, KettleProps>(
       // The model's own transform is applied by the parent group.
     }, []);
 
+    const handleReady = useCallback(() => {
+      onModelReady?.(kettleInteraction.objectId);
+    }, [onModelReady]);
+
+    const handleError = useCallback((message: string) => {
+      onModelError?.(kettleInteraction.objectId, message);
+    }, [onModelError]);
+
     /**
      * Capture the original interaction synchronously, before audio.play().
      * Canvas-normalized coordinates keep the transparent long-press target
@@ -202,7 +215,9 @@ export const Kettle = forwardRef<KettlePresentationHandle, KettleProps>(
     const { object } = useObjModel(
       kettleConfig.objUrl,
       kettleConfig.mtlUrl,
-      handleLoaded
+      handleLoaded,
+      handleReady,
+      handleError
     );
 
     const boundingSphere = useMemo(() => {
