@@ -17,6 +17,8 @@ export interface StoryContent {
   emphasisLabel?: string;
   paragraphs: string[];
   reference: string;
+  /** Optional clickable trailing URL; rendered only for entries that set it. */
+  referenceLink?: { prefix: string; href: string; label: string };
 }
 
 export interface MemoryFragment {
@@ -108,12 +110,19 @@ export const memoryFragments: MemoryFragment[] = [
     story: {
       heading: 'Nancy',
       paragraphs: [
-        'Nancy describes how she adapts the reminder functions on her mobile phone to support her daily life. Instead of using standard alarm tones, she records her own voice to create prompts. Whenever it is time to head out, her phone reminds her to get ready and checks that she has everything she needs—her phone, wallet, and keys.',
-        'For Nancy, conventional alarm sounds are often insufficient. A simple "beep" might signal that "something" is happening, but it does not necessarily convey "what" she needs to do. By replacing generic alerts with her own recorded voice, she makes these reminders more personal, familiar, and meaningful.',
-        'Interestingly, Nancy does not merely rely on technology to compensate for memory challenges; she actively adjusts how the technology functions to better suit her own needs. Rather than being a rigid system she must adapt to, her phone has become a tool that she can customize to fit her personal requirements.',
+        'The daily challenges Nancy describes are shared by many people living with dementia.',
+        'She explains how she modifies the reminder functions on her mobile phone to assist with her daily routine. Instead of using standard alarm tones, she records her own voice to create prompts. When it is time to leave the house, her phone reminds her to get ready and checks that she has all her essentials—her phone, wallet, and keys.',
+        'For Nancy, conventional alarm sounds are often insufficient. A simple "beep" might signal that "something" is about to happen, but it fails to convey exactly "what" needs to be done. By replacing generic alerts with her own recorded voice, she makes these reminders more personal, familiar, and meaningful.',
+        'Interestingly, Nancy does not merely rely on technology to compensate for memory difficulties; she actively adjusts the technology’s functions to better suit her specific needs. Rather than being a rigid system she must adapt to, her mobile phone becomes a tool that can be customized to her individual requirements.',
       ],
       reference:
-        'Notley, N., Worthy, P., Peters, M. E., Shaw, J., Nelson, A., Frost, D., Taylor, E., Taylor, D., Wiles, J., & Liddle, J. (2025). Encountering technology: A qualitative exploration of the technology experiences of people living with dementia and their care partners to inform knowledge, practice and technology design. International Review of Psychiatry. https://doi.org/10.1080/09540261.2025.2533898',
+        'Notley, N., Worthy, P., Peters, M. E., Shaw, J., Nelson, A., Frost, D., Taylor, E., Taylor, D., Wiles, J., & Liddle, J. (2025). Engaging with technology: A qualitative exploration of the technological experiences of people living with dementia and their care partners—to inform knowledge, practice, and technology design. International Review of Psychiatry. https://doi.org/10.1080/09540261.2025.2533898',
+      referenceLink: {
+        prefix:
+          'Notley, N., Worthy, P., Peters, M. E., Shaw, J., Nelson, A., Frost, D., Taylor, E., Taylor, D., Wiles, J., & Liddle, J. (2025). Engaging with technology: A qualitative exploration of the technological experiences of people living with dementia and their care partners—to inform knowledge, practice, and technology design. International Review of Psychiatry. ',
+        href: 'https://doi.org/10.1080/09540261.2025.2533898',
+        label: 'https://doi.org/10.1080/09540261.2025.2533898',
+      },
     },
   },
 ];

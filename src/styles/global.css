@@ -760,6 +760,12 @@ canvas {
   text-shadow: var(--shadow);
 }
 
+.story-panel__reference a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .story-panel__close {
   margin-top: 2rem;
   padding: 0.6rem 1.3rem;

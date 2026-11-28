@@ -106,7 +106,22 @@ export function StoryPanel({ fragment, onClose }: StoryPanelProps) {
               </p>
             ))}
             <p className="story-panel__reference">
-              <strong>Reference:</strong> {story.reference}
+              <strong>Reference:</strong>{' '}
+              {story.referenceLink ? (
+                <>
+                  {story.referenceLink.prefix}
+                  <a
+                    href={story.referenceLink.href}
+                    target="_blank"
+                    rel="noreferrer"
+                    data-no-wheel
+                  >
+                    {story.referenceLink.label}
+                  </a>
+                </>
+              ) : (
+                story.reference
+              )}
             </p>
           </div>
         ) : (
