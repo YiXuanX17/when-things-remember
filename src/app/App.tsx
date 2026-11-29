@@ -894,6 +894,8 @@ function PauseMenu({ isPaused, onPauseChange }: PauseMenuProps) {
   const closingRef = useRef(false);
   const closeTimerRef = useRef<number | null>(null);
   const [showAbout, setShowAbout] = useState(false);
+  const [isClosing, setIsClosing] = useState(false);
+  const [isVisible, setIsVisible] = useState(false);
 
   const closePause = useCallback(() => {
     if (closeTimerRef.current !== null) {
@@ -901,6 +903,8 @@ function PauseMenu({ isPaused, onPauseChange }: PauseMenuProps) {
     }
 
     setShowAbout(false);
+    setIsClosing(true);
+    setIsVisible(false);
     closingRef.current = true;
 
     // Keep the overlay mounted while the particles travel upward.
@@ -917,9 +921,34 @@ function PauseMenu({ isPaused, onPauseChange }: PauseMenuProps) {
       closeTimerRef.current = null;
     }
     closingRef.current = false;
+    setIsClosing(false);
+    setIsVisible(false);
     setShowAbout(false);
     onPauseChange(true);
   }, [onPauseChange]);
+
+  // add randomly shit
+  useEffect(() => {
+    if (!isPaused) return;
+
+    setIsClosing(false);
+    setIsVisible(false);
+
+    let firstFrame = 0;
+    let secondFrame = 0;
+
+    firstFrame = window.requestAnimationFrame(() => {
+      secondFrame = window.requestAnimationFrame(() => {
+        setIsVisible(true);
+      });
+    });
+
+    return () => {
+      window.cancelAnimationFrame(firstFrame);
+      window.cancelAnimationFrame(secondFrame);
+    };
+  }, [isPaused]);
+
 
   useEffect(() => () => {
     if (closeTimerRef.current !== null) {
@@ -1237,12 +1266,48 @@ function PauseMenu({ isPaused, onPauseChange }: PauseMenuProps) {
         }
         .pause-menu-toggle:hover span { transform: translateX(-3px); }
         .pause-menu-overlay {
-          position: fixed; inset: 0; z-index: 10000; overflow: hidden;
-          cursor: default;
-          background: rgba(9,9,11,.42);
-          -webkit-backdrop-filter: blur(7px) brightness(.55);
-          backdrop-filter: blur(7px) brightness(.55);
-        }
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  overflow: hidden;
+  cursor: default;
+
+  background: rgba(9, 9, 11, .42);
+  -webkit-backdrop-filter: blur(7px) brightness(.55);
+  backdrop-filter: blur(7px) brightness(.55);
+
+  /* 初始透明 */
+  opacity: 0;
+
+  /* 统一控制进入和退出 */
+  transition: opacity 900ms ease;
+}
+
+/* 进入：淡入 */
+.pause-menu-overlay.is-visible {
+  opacity: 1;
+}
+
+/* 退出：淡出 */
+.pause-menu-overlay.is-closing {
+  opacity: 0;
+}
+
+/* 进入暂停菜单：淡入 */
+@keyframes pauseFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* 退出暂停菜单：淡出 */
+.pause-menu-overlay.is-closing {
+  animation: none;
+  opacity: 0;
+}
         .pause-menu-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
         .pause-instructions {
           position: absolute; left: max(40px, 14vw); bottom: 12%; z-index: 2;
@@ -1294,7 +1359,8 @@ function PauseMenu({ isPaused, onPauseChange }: PauseMenuProps) {
 
       {isPaused && (
         <div
-          className="pause-menu-overlay"
+          className={`pause-menu-overlay ${isClosing ? 'is-closing' : isVisible ? 'is-visible' : ''
+            }`}
           onWheel={(event) => {
             event.preventDefault();
             event.stopPropagation();
@@ -1309,12 +1375,12 @@ function PauseMenu({ isPaused, onPauseChange }: PauseMenuProps) {
           {!showAbout ? (
             <div className="pause-instructions">
               <p>[ MOUSE WHEEL ] — ZOOM IN / OUT</p>
-              <p>[ HOLD LEFT CLICK ] — MEMORY WHEEL</p>
-              <p>[ ESC ] — RESUME / MENU</p>
+              <p>[ HOLD LEFT CLICK ] — OPEN MEMORY WHEEL</p>
+              <p>[ ESC ] — RESUME / BACK</p>
             </div>
           ) : (
             <section className="pause-about">
-             
+              <h2>ABOUT</h2>
               <p>WHEN THINGS REMEMBER</p>
               <p>
                 An interactive memory space exploring the relationship
