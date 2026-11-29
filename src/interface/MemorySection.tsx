@@ -4,7 +4,7 @@ import {
   computeLetterOffsets,
   wrapText,
 } from './letterOffsets';
-import { globalTextShadow, wheelConfig } from '../config/visualConfig';
+import { wheelTextShadow, wheelConfig } from '../config/visualConfig';
 import type { MemoryFragment } from '../data/memoryFragments';
 
 interface MemorySectionProps {
@@ -277,7 +277,7 @@ export function MemorySection({
               fontSize: wheelConfig.titleFontSize,
               fontWeight: 700,
               letterSpacing: '0.13em',
-              textShadow: globalTextShadow,
+              textShadow: wheelTextShadow,
             }}
           >
             {titleChars.map((char, i) => {
@@ -326,7 +326,7 @@ export function MemorySection({
                   fontSize: wheelConfig.descriptionFontSize,
                   fontWeight: 400,
                   letterSpacing: `${wheelConfig.descriptionTrackingEm}em`,
-                  textShadow: globalTextShadow,
+                  textShadow: wheelTextShadow,
                 }}
               >
                 {Array.from(line.text).map((char, charIndex) => {

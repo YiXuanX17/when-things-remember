@@ -282,8 +282,10 @@ export const soundEchoConfig = {
  * GLOBAL TEXT SHADOW
  * ------------------------------------------------------------------ */
 
+const textShadowAlpha = 0.6;
+
 export const textShadowConfig = {
-  color: 'rgba(25, 23, 21, 0.6)',
+  color: `rgba(25, 23, 21, ${textShadowAlpha})`,
   blur: 7,
   offsetY: 1.4,
   offsetX: 0,
@@ -291,6 +293,10 @@ export const textShadowConfig = {
 
 /** Builds the CSS `text-shadow` value used across the site. */
 export const globalTextShadow = `0 ${textShadowConfig.offsetY}px ${textShadowConfig.blur}px ${textShadowConfig.color}`;
+
+/** PRD 3.11: Memory Wheel shadow is exactly 30% stronger, with the same direction, offset and blur. */
+const wheelShadowAlpha = Number((textShadowAlpha * 1.3).toFixed(2));
+export const wheelTextShadow = `0 ${textShadowConfig.offsetY}px ${textShadowConfig.blur}px rgba(25, 23, 21, ${wheelShadowAlpha})`;
 
 /* ------------------------------------------------------------------ *
  * COLOUR PALETTE

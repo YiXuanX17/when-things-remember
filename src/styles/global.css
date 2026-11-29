@@ -402,6 +402,8 @@ canvas {
    ------------------------------------------------------------------ */
 
 .memory-wheel {
+  /* PRD 3.11: same shadow shape as --shadow, with 30% stronger black alpha. */
+  --wheel-text-shadow: 0 1.4px 7px rgba(25, 23, 21, 0.78);
   position: absolute;
   z-index: 20;
   pointer-events: none;
@@ -499,7 +501,7 @@ canvas {
   letter-spacing: 0.36em;
   text-transform: uppercase;
   color: rgba(240, 240, 237, 0.28);
-  text-shadow: var(--shadow);
+  text-shadow: var(--wheel-text-shadow);
   transition: opacity 0.6s ease;
 }
 
