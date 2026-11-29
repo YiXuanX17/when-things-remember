@@ -116,7 +116,13 @@ export function useObjectAudio(
         ?.then((buffer) => {
           if (mountedRef.current) bufferRef.current = buffer;
         })
-        .catch(() => {});
+        .catch((error: unknown) => {
+          bufferPromiseRef.current = null;
+          console.warn(
+            `[${optionsRef.current.label ?? interactionRef.current?.id ?? 'audio'}] FLAC preload failed:`,
+            error
+          );
+        });
     }
   }, []);
 
@@ -132,27 +138,40 @@ export function useObjectAudio(
       playbackStarted.current = true;
       setPlaying(true);
 
-      const fail = () => {
+      const fail = (error?: unknown) => {
         playbackPending.current = false;
         playbackStarted.current = false;
         setPlaying(false);
-        console.warn(`[${optionsRef.current.label ?? config.id}] FLAC playback failed`);
+        if (error === undefined) {
+          console.warn(`[${optionsRef.current.label ?? config.id}] FLAC playback failed`);
+        } else {
+          console.warn(`[${optionsRef.current.label ?? config.id}] FLAC playback failed:`, error);
+        }
       };
+
+      // Both operations must be initiated inside the click gesture. Deferring
+      // resume until decodeAudioData resolves loses user activation and leaves
+      // the shared context suspended on the first playback.
+      const shared = getSharedAudioRuntime();
+      if (!shared) {
+        fail();
+        return;
+      }
+      const resumed = shared.context.resume();
       const pending = bufferPromiseRef.current ?? loadAudioBuffer(asset.url);
       bufferPromiseRef.current = pending;
       if (!pending) {
         fail();
         return;
       }
-      void pending.then((buffer) => {
+
+      void Promise.all([pending, resumed]).then(([buffer]) => {
         if (!mountedRef.current) return;
         bufferRef.current = buffer;
-        const shared = getSharedAudioRuntime();
-        if (!shared) {
-          fail();
+        if (shared.context.state !== 'running') {
+          fail(new Error(`AudioContext is ${shared.context.state}`));
           return;
         }
-        void shared.context.resume().catch(() => {});
         const source = shared.context.createBufferSource();
         const gain = shared.context.createGain();
         source.buffer = buffer;
@@ -171,10 +190,10 @@ export function useObjectAudio(
         };
         try {
           source.start(0, 0);
-        } catch {
+        } catch (error: unknown) {
           source.disconnect();
           gain.disconnect();
-          fail();
+          fail(error);
           return;
         }
         sourceRef.current = source;
@@ -193,7 +212,10 @@ export function useObjectAudio(
           ...(capture?.canvasU !== undefined ? { canvasU: capture.canvasU } : {}),
           ...(capture?.canvasV !== undefined ? { canvasV: capture.canvasV } : {}),
         });
-      }).catch(fail);
+      }).catch((error: unknown) => {
+        bufferPromiseRef.current = null;
+        fail(error);
+      });
       return;
     }
 
