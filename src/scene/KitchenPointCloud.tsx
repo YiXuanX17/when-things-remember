@@ -53,21 +53,32 @@ export function KitchenPointCloud({
       void main() {
         vColor = color;
 
-        // Three slow spatial waves give every region its own phase. The shared
-        // breathing factor keeps the room coherent without moving it as one
-        // rigid block. Displacement stays far below the point spacing.
-        float phaseA = dot(position, vec3(1.7, 1.1, 1.4));
-        float phaseB = dot(position, vec3(-0.9, 1.6, 2.0));
-        float phaseC = dot(position, vec3(2.2, -0.7, 1.1));
-        float waveA = sin(phaseA + uAmbientTime * 0.45);
-        float waveB = sin(phaseB - uAmbientTime * 0.33);
-        float waveC = cos(phaseC + uAmbientTime * 0.27);
-        float breath = 0.85 + 0.15 * sin(uAmbientTime * 0.18);
-        vec3 ambientOffset = vec3(
-          waveA * 0.55 + waveB * 0.25,
-          waveB * 0.60 + waveC * 0.20,
-          waveC * 0.55 - waveA * 0.20
-        ) * uAmbientAmplitude * breath;
+        // Three primary waves and three quieter cross-waves give every area
+        // its own phase. Multi-directional flow, a slow global breath and a
+        // slower local breath keep the room alive without moving it as a
+        // single rigid surface.
+        vec3 primaryPhase = vec3(
+          dot(position, vec3(1.35, 0.85, 1.10)) + uAmbientTime * 0.42,
+          dot(position, vec3(-0.95, 1.45, 1.65)) - uAmbientTime * 0.32,
+          dot(position, vec3(1.85, -0.65, 0.90)) + uAmbientTime * 0.24
+        );
+        vec3 secondaryPhase = vec3(
+          dot(position, vec3(0.55, 2.10, -1.25)) - uAmbientTime * 0.19,
+          dot(position, vec3(-1.60, -0.35, 2.35)) + uAmbientTime * 0.15,
+          dot(position, vec3(2.30, 1.25, -0.80)) - uAmbientTime * 0.12
+        );
+        vec3 wave = sin(primaryPhase);
+        vec3 crossWave = cos(secondaryPhase);
+        vec3 flow = vec3(
+          wave.x * 0.40 + wave.y * 0.22 + crossWave.x * 0.16,
+          wave.y * 0.36 + wave.z * 0.24 + crossWave.y * 0.14,
+          wave.z * 0.38 + wave.x * 0.18 - crossWave.z * 0.15
+        );
+        float breath = 0.88 + 0.12 * sin(uAmbientTime * 0.16);
+        float localBreath = 0.94 + 0.06 * sin(
+          dot(position, vec3(0.7, 1.0, 0.8)) - uAmbientTime * 0.21
+        );
+        vec3 ambientOffset = flow * uAmbientAmplitude * breath * localBreath;
 
         vec4 viewPosition = modelViewMatrix * vec4(position + ambientOffset, 1.0);
         gl_Position = projectionMatrix * viewPosition;

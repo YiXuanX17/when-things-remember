@@ -210,12 +210,12 @@ export const pointCloudConfig = {
   blending: 'normal' as const,
 
   /**
-   * Continuous ambient undulation for the whole PLY. The vertex shader adds
-   * three slow, position-phased waves to the original base position; this
-   * amplitude is about 0.07% of the measured 3.74-unit diagonal, small enough
-   * to keep the kitchen silhouette stable.
+   * Continuous ambient undulation for the whole PLY. The vertex shader layers
+   * slow position-phased waves in several directions; the amplitude is about
+   * 0.2% of the measured 3.74-unit diagonal, visible at the normal camera
+   * distance while keeping the kitchen silhouette stable.
    */
   ambient: {
-    amplitude: 0.0025,
+    amplitude: 0.0075,
   },
 } as const;

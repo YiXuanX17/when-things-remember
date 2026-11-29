@@ -52,8 +52,8 @@ const BACKGROUND_REVEAL_MS = 720;
 /** Briefly retains the transparent long-press target after audio end. */
 const SOUND_ECHO_EXIT_MS = 380;
 
-/** PRD 3.3: open the Wheel when this much playback time remains. */
-const AUTO_WHEEL_OPEN_REMAINING_SECONDS = 5;
+/** PRD 3.9: open the Wheel after this much elapsed playback time. */
+const AUTO_WHEEL_OPEN_PLAYBACK_SECONDS = 10;
 
 interface PresentationUniformState {
   /** Existing shader's uFrost: 0 = clear, higher = stronger frosted glass. */
@@ -548,8 +548,8 @@ export default function App() {
     requestPresentation(echo.objectId, false);
     if (!interaction) return;
 
-    // The playback monitor below watches the real audio element, so pausing
-    // freezes the countdown and a new clip replaces this target entirely.
+    // The playback monitor below watches the unified playback clock, so pausing
+    // freezes elapsed time and a new clip replaces this target entirely.
     autoOpenTarget.current = {
       session,
       audioId: echo.audioId,
@@ -584,8 +584,7 @@ export default function App() {
 
       const duration = clock.duration;
       if (!clock.paused && Number.isFinite(duration) && duration > 0) {
-        const remainingTime = duration - clock.currentTime;
-        if (remainingTime <= AUTO_WHEEL_OPEN_REMAINING_SECONDS) {
+        if (clock.currentTime >= AUTO_WHEEL_OPEN_PLAYBACK_SECONDS) {
           autoOpenTriggered.current = true;
           autoOpenFrame.current = null;
           setAutoOpenPending(false);
