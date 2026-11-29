@@ -38,6 +38,7 @@ import type {
 import { memoryFragments, type MemoryFragment } from '../data/memoryFragments';
 import '../styles/global.css';
 
+
 /**
  * The post-processing effect instance, kept in a ref so the entrance
  * transition can reach the frost and expand uniforms.
@@ -184,7 +185,7 @@ export default function App() {
     handle: ObjectPresentationHandle;
     config: ObjectPresentationConfig;
   }>());
-  const beginPresentationRef = useRef<(objectId: string) => void>(() => {});
+  const beginPresentationRef = useRef<(objectId: string) => void>(() => { });
 
   const phaseRef = useRef<ExperiencePhase>('intro');
   const wheelPhaseRef = useRef<WheelPhase>('closed');
@@ -227,6 +228,12 @@ export default function App() {
     manualOverride.current = true;
     clearAutoOpen();
   }, [clearAutoOpen]);
+
+  /**
+   * ストップ
+   * 暂停暂停
+   */
+  const [isPaused, setIsPaused] = useState(false);
 
   /* ---------------------------------------------------------------- *
    * Scene readiness
@@ -436,13 +443,14 @@ export default function App() {
 
   useEffect(() => {
     const onEscape = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || isPaused) return;
       if (event.key !== 'Escape' || selected || wheelPhaseRef.current !== 'closed') return;
       const activeId = presentationObjectRef.current;
       if (activeId && activeId !== kettleInteraction.objectId) endPresentation(activeId);
     };
     window.addEventListener('keydown', onEscape);
     return () => window.removeEventListener('keydown', onEscape);
-  }, [endPresentation, selected]);
+  }, [endPresentation, selected, isPaused]);
 
   const stopPresentationAudio = useCallback((objectId: string) => {
     if (objectId === kettleInteraction.objectId) {
@@ -667,6 +675,7 @@ export default function App() {
       data-active-object={activeObjectId ?? ''}
       data-active-memory={activeMemoryId ?? ''}
       data-auto-open-pending={autoOpenPending}
+      data-paused={isPaused}
     >
       <Canvas
         className="app__canvas"
@@ -699,7 +708,7 @@ export default function App() {
           onReady={handlePointCloudReady}
           onFirstFrame={handleFirstPointCloudFrame}
           onError={handleFatalError}
-          windEnabled={isInteractive && !backgroundFrozen}
+          windEnabled={isInteractive && !backgroundFrozen && !isPaused}
         />
 
         <AudioReactiveParticleField
@@ -709,16 +718,17 @@ export default function App() {
 
         <Kettle
           ref={kettlePresentationRef}
-          active={isInteractive && (
+          active={!isPaused && isInteractive && (
             presentationPhase === 'idle' ||
             (presentationPhase === 'active' && presentationObjectId === kettleInteraction.objectId)
           )}
-          idleResponseEnabled={presentationPhase === 'idle'}
+          idleResponseEnabled={presentationPhase === 'idle' && !isPaused}
           isPresented={presentationObjectId === kettleInteraction.objectId}
           hoverEnabled={
             presentationObjectId === kettleInteraction.objectId &&
             presentationPhase === 'active' &&
-            !wheelRequiresFreeze
+            !wheelRequiresFreeze &&
+            !isPaused
           }
           onObjectSelect={handleObjectSelect}
           onInteract={registerKettle}
@@ -728,7 +738,7 @@ export default function App() {
           onModelError={handleModelError}
         />
         <KitchenProps
-          active={isInteractive}
+          active={isInteractive && !isPaused}
           presentationObjectId={presentationObjectId}
           presentationPhase={presentationPhase}
           inspectionAllowed={!wheelRequiresFreeze}
@@ -741,8 +751,8 @@ export default function App() {
         />
 
         <CameraController
-          enabled={isInteractive && !backgroundFrozen}
-          zoomLocked={backgroundFrozen}
+          enabled={isInteractive && !backgroundFrozen && !isPaused}
+          zoomLocked={backgroundFrozen || isPaused}
           target={targetRef.current}
           suspended={phase === 'transitioning'}
           onUpdate={({ target }: { target: THREE.Vector3 }) => {
@@ -776,7 +786,7 @@ export default function App() {
 
       <MemoryWheel
         ref={wheelRef}
-        enabled={phase === 'experience'}
+        enabled={phase === 'experience' && !isPaused}
         onSelect={handleSelect}
         suppressLongPress={!!selected}
         onPhaseChange={handleWheelPhaseChange}
@@ -831,6 +841,8 @@ export default function App() {
       )}
 
       <GlobalCursor ref={globalCursorRef} pointerTarget={pointerTargetRef} />
+
+      <PauseMenu isPaused={isPaused} onPauseChange={setIsPaused} />
     </div>
   );
 }
@@ -840,3 +852,482 @@ function WebGLGuard({ onLost }: { onLost: (message: string) => void }) {
   useWebGLHealth(onLost);
   return null;
 }
+
+/* -------------------------------------------------------------------------- */
+/* Pause menu                                                                  */
+/* -------------------------------------------------------------------------- */
+
+type PauseMenuProps = {
+  isPaused: boolean;
+  onPauseChange: (paused: boolean) => void;
+};
+
+type PauseMenuItem = {
+  label: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
+
+type PauseParticle = {
+  tx: number;
+  ty: number;
+  itemIndex: number;
+  r: number;
+  delay: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  alpha: number;
+  phase: number;
+};
+
+const PAUSE_MENU_LABELS = ['RETURN', 'ABOUT'];
+
+function PauseMenu({ isPaused, onPauseChange }: PauseMenuProps) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const itemsRef = useRef<PauseMenuItem[]>([]);
+  const particlesRef = useRef<PauseParticle[]>([]);
+  const pointerRef = useRef({ x: 0, y: 0, active: false });
+  const closingRef = useRef(false);
+  const closeTimerRef = useRef<number | null>(null);
+  const [showAbout, setShowAbout] = useState(false);
+
+  const closePause = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+    }
+
+    setShowAbout(false);
+    closingRef.current = true;
+
+    // Keep the overlay mounted while the particles travel upward.
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      closingRef.current = false;
+      onPauseChange(false);
+    }, 900);
+  }, [onPauseChange]);
+
+  const openPause = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    closingRef.current = false;
+    setShowAbout(false);
+    onPauseChange(true);
+  }, [onPauseChange]);
+
+  useEffect(() => () => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+    }
+  }, []);
+
+  // Capture ESC before App's existing presentation Escape handler.
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.repeat) return;
+
+      event.preventDefault();
+      event.stopImmediatePropagation();
+
+      if (!isPaused) openPause();
+      else if (showAbout) setShowAbout(false);
+      else closePause();
+    };
+
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [isPaused, showAbout, openPause, closePause]);
+
+  // Create and animate the particles for both the pause menu and About view.
+  useEffect(() => {
+    if (!isPaused) return;
+
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+
+    let frame = 0;
+    let width = 0;
+    let height = 0;
+    let startedAt = performance.now();
+    let lastTime = startedAt;
+
+    const buildParticles = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const offscreen = document.createElement('canvas');
+      offscreen.width = width;
+      offscreen.height = height;
+      const textCtx = offscreen.getContext('2d', { willReadFrequently: true });
+      if (!textCtx) return;
+
+      const fontSize = Math.max(27, Math.min(56, width * 0.052));
+      const gap = Math.min(92, height * 0.13);
+      const left = Math.max(40, width * 0.14);
+      const firstY = height / 2 - gap * 0.5;
+      const textPoints: Array<{ x: number; y: number; itemIndex: number }> = [];
+      const menuItems: PauseMenuItem[] = [];
+
+      // Decorative title: it is sampled into particles but is not a menu item.
+      const titleFontSize = Math.max(20, Math.min(30, width * 0.026));
+      textCtx.clearRect(0, 0, width, height);
+      textCtx.font = `500 ${titleFontSize}px Georgia, "Times New Roman", serif`;
+      textCtx.textBaseline = 'middle';
+      textCtx.fillStyle = '#fff';
+      const titleY = firstY - gap * 1.12;
+      const title = 'When Things Remember';
+      textCtx.fillText(title, left, titleY);
+      const titleMetrics = textCtx.measureText(title);
+      const titleBounds = {
+        x: Math.max(0, left - 12),
+        y: Math.max(0, titleY - titleFontSize * 0.9),
+        width: Math.min(width - left, titleMetrics.width + 24),
+        height: titleFontSize * 1.8,
+      };
+      const titleImage = textCtx.getImageData(
+        titleBounds.x,
+        titleBounds.y,
+        Math.max(1, Math.min(width - titleBounds.x, Math.ceil(titleBounds.width))),
+        Math.max(1, Math.min(height - titleBounds.y, Math.ceil(titleBounds.height))),
+      );
+      for (let py = 0; py < titleImage.height; py += 3) {
+        for (let px = 0; px < titleImage.width; px += 3) {
+          if (titleImage.data[(py * titleImage.width + px) * 4 + 3] > 100) {
+            textPoints.push({
+              x: titleBounds.x + px,
+              y: titleBounds.y + py,
+              itemIndex: -1,
+            });
+          }
+        }
+      }
+
+      PAUSE_MENU_LABELS.forEach((label, itemIndex) => {
+        textCtx.clearRect(0, 0, width, height);
+        textCtx.font = `500 ${fontSize}px Georgia, "Times New Roman", serif`;
+        textCtx.textBaseline = 'middle';
+        textCtx.fillStyle = '#fff';
+
+        const y = firstY + itemIndex * gap;
+        textCtx.fillText(label, left, y);
+        const metrics = textCtx.measureText(label);
+        const bounds = {
+          x: left - 18,
+          y: y - fontSize * 0.9,
+          width: metrics.width + 36,
+          height: fontSize * 1.8,
+        };
+        menuItems.push({ label, ...bounds });
+
+        const image = textCtx.getImageData(
+          Math.max(0, bounds.x),
+          Math.max(0, bounds.y),
+          Math.min(width, Math.ceil(bounds.width)),
+          Math.min(height, Math.ceil(bounds.height)),
+        );
+
+        for (let py = 0; py < image.height; py += 4) {
+          for (let px = 0; px < image.width; px += 4) {
+            if (image.data[(py * image.width + px) * 4 + 3] > 100) {
+              textPoints.push({
+                x: Math.max(0, bounds.x) + px,
+                y: Math.max(0, bounds.y) + py,
+                itemIndex,
+              });
+            }
+          }
+        }
+      });
+
+      itemsRef.current = menuItems;
+      const particles: PauseParticle[] = [];
+      const backgroundCount = Math.max(
+        2500,
+        Math.min(4200, Math.floor((width * height) / 330)),
+      );
+
+      for (let i = 0; i < backgroundCount; i += 1) {
+        const x = Math.random() * width;
+        const band = i % 5;
+        const y =
+          height * (0.12 + band * 0.18) +
+          Math.sin(x * 0.006 + band * 1.7) * (22 + band * 5) +
+          (Math.random() - 0.5) * 50;
+
+        particles.push({
+          tx: x,
+          ty: y,
+          itemIndex: -1,
+          r: 0.7 + Math.random() * 1.8,
+          delay: Math.random() * 1.1,
+          x: Math.random() * width,
+          y: -Math.random() * height * 1.5,
+          vx: (Math.random() - 0.5) * 18,
+          vy: Math.random() * 35,
+          alpha: 0.45 + Math.random() * 0.55,
+          phase: Math.random() * Math.PI * 2,
+        });
+      }
+
+      textPoints.forEach((point) => {
+        particles.push({
+          tx: point.x,
+          ty: point.y,
+          itemIndex: point.itemIndex,
+          r: 0.75 + Math.random() * 1.5,
+          delay: Math.random() * 0.75,
+          x: Math.random() * width,
+          y: -Math.random() * height * 1.5,
+          vx: (Math.random() - 0.5) * 18,
+          vy: Math.random() * 35,
+          alpha: 0.45 + Math.random() * 0.55,
+          phase: Math.random() * Math.PI * 2,
+        });
+      });
+
+      particlesRef.current = particles;
+      startedAt = performance.now();
+      lastTime = startedAt;
+    };
+
+    const animate = (now: number) => {
+      const dt = Math.min(0.033, Math.max(0.001, (now - lastTime) / 1000));
+      lastTime = now;
+      const elapsed = (now - startedAt) / 1000;
+      const pointer = pointerRef.current;
+
+      const isExiting = closingRef.current;
+      const hoverIndex = isExiting ? -1 : itemsRef.current.findIndex((item) =>
+        pointer.active &&
+        pointer.x >= item.x && pointer.x <= item.x + item.width &&
+        pointer.y >= item.y && pointer.y <= item.y + item.height
+      );
+
+      // Transparent canvas: the kitchen stays visible through the blur layer.
+      ctx.clearRect(0, 0, width, height);
+
+      for (const p of particlesRef.current) {
+        const age = elapsed - p.delay;
+        const turbulence =
+          Math.sin(elapsed * 2.2 + p.phase + p.tx * 0.008) *
+          Math.max(0, 1.5 - age) * 80;
+        const tx = p.tx + (p.itemIndex < 0 ? turbulence : 0);
+        const ty = p.ty + (
+          p.itemIndex < 0 ? Math.sin(elapsed * 1.6 + p.phase) * 8 : 0
+        );
+
+        const exitTy = -height * (0.65 + ((p.phase % 1) * 0.75));
+        let ax = (tx - p.x) * 15 - p.vx * 5.2;
+        let ay = (ty - p.y) * 15 - p.vy * 5.2;
+
+        if (isExiting) {
+          // Reverse the entrance's downward pull and send every particle above the viewport.
+          ay = (exitTy - p.y) * 9 - p.vy * 4.5 - 520;
+        } else if (age < 1.25) {
+          ay += 560 * (1 - Math.max(0, age) / 1.25);
+        }
+
+        if (pointer.active && !isExiting) {
+          const dx = p.x - pointer.x;
+          const dy = p.y - pointer.y;
+          const dist2 = dx * dx + dy * dy;
+
+          if (dist2 < 185 * 185 && dist2 > 1) {
+            const dist = Math.sqrt(dist2);
+            const force = (1 - dist / 185) *
+              (p.itemIndex === hoverIndex ? 1050 : 720);
+            ax += (dx / dist) * force - (dy / dist) * force * 0.22;
+            ay += (dy / dist) * force + (dx / dist) * force * 0.22;
+          }
+        }
+
+        if (!isExiting && p.itemIndex === hoverIndex) {
+          ax += Math.sin(now * 0.008 + p.phase) * 45;
+          ay += Math.cos(now * 0.008 + p.phase) * 45;
+        }
+
+        p.vx += ax * dt;
+        p.vy += ay * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+
+        const speed = Math.hypot(p.vx, p.vy);
+        const exitFade = isExiting ? Math.max(0, Math.min(1, (height * 1.8 + p.y) / (height * 1.8))) : 1;
+        ctx.globalAlpha = Math.min(1, p.alpha * (0.62 + speed / 800)) * exitFade;
+        ctx.fillStyle =
+          p.itemIndex === hoverIndex || (isExiting && speed > 170)
+            ? '#D8C49A'
+            : '#EAEAEA';
+        ctx.fillRect(p.x, p.y, p.r * (speed > 190 ? 1.18 : 1), p.r * (speed > 190 ? 1.18 : 1));
+      }
+
+      ctx.globalAlpha = 1;
+      frame = requestAnimationFrame(animate);
+    };
+
+    const handlePointerMove = (event: PointerEvent) => {
+      pointerRef.current = {
+        x: event.clientX,
+        y: event.clientY,
+        active: true,
+      };
+      const hovering = itemsRef.current.some((item) =>
+        event.clientX >= item.x && event.clientX <= item.x + item.width &&
+        event.clientY >= item.y && event.clientY <= item.y + item.height
+      );
+      canvas.style.cursor = hovering ? 'pointer' : 'default';
+    };
+
+    const handlePointerLeave = () => {
+      pointerRef.current.active = false;
+    };
+
+    const handleClick = (event: MouseEvent) => {
+      const itemIndex = itemsRef.current.findIndex((item) =>
+        event.clientX >= item.x && event.clientX <= item.x + item.width &&
+        event.clientY >= item.y && event.clientY <= item.y + item.height
+      );
+      if (itemIndex === 0) closePause();
+      if (itemIndex === 1) setShowAbout(true);
+    };
+
+    buildParticles();
+    frame = requestAnimationFrame(animate);
+    canvas.addEventListener('pointermove', handlePointerMove);
+    canvas.addEventListener('pointerleave', handlePointerLeave);
+    canvas.addEventListener('click', handleClick);
+    window.addEventListener('resize', buildParticles);
+
+    return () => {
+      cancelAnimationFrame(frame);
+      canvas.removeEventListener('pointermove', handlePointerMove);
+      canvas.removeEventListener('pointerleave', handlePointerLeave);
+      canvas.removeEventListener('click', handleClick);
+      window.removeEventListener('resize', buildParticles);
+    };
+  }, [isPaused, closePause]);
+
+  return (
+    <>
+      <style>{`
+        .pause-menu-toggle {
+          position: fixed; top: 25px; right: 30px; z-index: 10002;
+          width: 42px; height: 42px; padding: 8px;
+          display: flex; flex-direction: column; justify-content: center;
+          gap: 6px; border: 0; background: transparent; cursor: pointer;
+        }
+        .pause-menu-toggle span {
+          display: block; width: 25px; height: 2px; background: #fff;
+          box-shadow: 1px 1px 3px rgba(0,0,0,.9);
+          transition: transform .25s, opacity .25s;
+        }
+        .pause-menu-toggle:hover span { transform: translateX(-3px); }
+        .pause-menu-overlay {
+          position: fixed; inset: 0; z-index: 10000; overflow: hidden;
+          cursor: default;
+          background: rgba(9,9,11,.42);
+          -webkit-backdrop-filter: blur(7px) brightness(.55);
+          backdrop-filter: blur(7px) brightness(.55);
+        }
+        .pause-menu-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+        .pause-instructions {
+          position: absolute; left: max(40px, 14vw); bottom: 12%; z-index: 2;
+          color: rgba(255,255,255,.72); font-family: "DM Mono", monospace;
+          font-size: 12px; line-height: 2; letter-spacing: .04em;
+          pointer-events: none; text-shadow: 0 1px 5px rgba(0,0,0,.6);
+        }
+        .pause-instructions p { margin: 0; }
+        .pause-about {
+          position: absolute; inset: 0; z-index: 3; display: flex;
+          flex-direction: column; justify-content: center; padding: 10vw 14vw;
+          color: #EAEAEA; background: transparent;
+          font-family: Georgia, "Times New Roman", serif;
+          cursor: auto !important;
+        }
+        .pause-about, .pause-about * {
+          cursor: auto !important;
+        }
+        .pause-about h2 {
+          margin: 0 0 28px; color: #D8C49A;
+          font-family: Georgia, "Times New Roman", serif;
+          font-size: clamp(24px, 4vw, 42px); font-weight: 500;
+        }
+        .pause-about p {
+          max-width: 600px; font-size: 13px; line-height: 2;
+          color: rgba(255,255,255,.76);
+        }
+        .pause-about button {
+          align-self: flex-start; margin-top: 30px; padding: 8px 0;
+          border: 0; background: transparent; color: white;
+          font: inherit; font-size: 13px; cursor: pointer;
+        }
+        .pause-about button:hover { color: #D8C49A; }
+        @media (max-width: 600px) {
+          .pause-menu-toggle { top: 16px; right: 16px; }
+          .pause-instructions { bottom: 8%; font-size: 10px; }
+        }
+      `}</style>
+
+      <button
+        className="pause-menu-toggle"
+        type="button"
+        aria-label={isPaused ? 'Resume experience' : 'Open pause menu'}
+        aria-expanded={isPaused}
+        onClick={() => isPaused ? closePause() : openPause()}
+      >
+        <span /><span /><span />
+      </button>
+
+      {isPaused && (
+        <div
+          className="pause-menu-overlay"
+          onWheel={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+          }}
+        >
+          <canvas
+            ref={canvasRef}
+            className="pause-menu-canvas"
+            aria-label="Pause menu particle animation"
+            style={{ pointerEvents: showAbout ? 'none' : 'auto' }}
+          />
+          {!showAbout ? (
+            <div className="pause-instructions">
+              <p>[ MOUSE WHEEL ] — ZOOM IN / OUT</p>
+              <p>[ HOLD LEFT CLICK ] — MEMORY WHEEL</p>
+              <p>[ ESC ] — RESUME / MENU</p>
+            </div>
+          ) : (
+            <section className="pause-about">
+             
+              <p>WHEN THINGS REMEMBER</p>
+              <p>
+                An interactive memory space exploring the relationship
+                between objects, memories and fragmented recollections.
+              </p>
+              <button type="button" onClick={() => setShowAbout(false)}>
+                ← BACK
+              </button>
+            </section>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
