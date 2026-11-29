@@ -50,8 +50,8 @@ const BACKGROUND_REVEAL_MS = 720;
 /** Briefly retains the transparent long-press target after audio end. */
 const SOUND_ECHO_EXIT_MS = 380;
 
-/** v2.7 automatic Memory Wheel opening delay after successful audio start. */
-const AUTO_WHEEL_OPEN_MS = 5000;
+/** PRD 3.3: open the Wheel when this much playback time remains. */
+const AUTO_WHEEL_OPEN_REMAINING_SECONDS = 5;
 
 interface PresentationUniformState {
   /** Existing shader's uFrost: 0 = clear, higher = stronger frosted glass. */
@@ -192,7 +192,13 @@ export default function App() {
   const soundEchoRef = useRef<SoundEchoState | null>(null);
   const soundEchoTimer = useRef<number | null>(null);
   const audioEndedRef = useRef(false);
-  const autoOpenTimer = useRef<number | null>(null);
+  const autoOpenFrame = useRef<number | null>(null);
+  const autoOpenTriggered = useRef(false);
+  const autoOpenTarget = useRef<{
+    session: number;
+    audioId: string;
+    memoryId: string;
+  } | null>(null);
   const playbackSession = useRef(0);
   const manualOverride = useRef(false);
 
@@ -215,10 +221,12 @@ export default function App() {
   }, []);
 
   const clearAutoOpen = useCallback(() => {
-    if (autoOpenTimer.current !== null) {
-      window.clearTimeout(autoOpenTimer.current);
-      autoOpenTimer.current = null;
+    if (autoOpenFrame.current !== null) {
+      cancelAnimationFrame(autoOpenFrame.current);
+      autoOpenFrame.current = null;
     }
+    autoOpenTarget.current = null;
+    autoOpenTriggered.current = false;
     setAutoOpenPending(false);
   }, []);
 
@@ -524,23 +532,69 @@ export default function App() {
     requestPresentation(echo.objectId, false);
     if (!interaction) return;
 
-    autoOpenTimer.current = window.setTimeout(() => {
-      autoOpenTimer.current = null;
-      setAutoOpenPending(false);
-
-      if (session !== playbackSession.current) return;
-      if (manualOverride.current || audioEndedRef.current) return;
-      if (phaseRef.current !== 'experience') return;
-      if (wheelPhaseRef.current !== 'closed') return;
-      if (soundEchoRef.current?.audioId !== echo.audioId) return;
-
-      const index = memoryFragments.findIndex(
-        (fragment) => fragment.id === echo.memoryId
-      );
-      if (index >= 0) wheelRef.current?.openToSection(index);
-    }, AUTO_WHEEL_OPEN_MS);
-    setAutoOpenPending(true);
+    // The playback monitor below watches the real audio element, so pausing
+    // freezes the countdown and a new clip replaces this target entirely.
+    autoOpenTarget.current = {
+      session,
+      audioId: echo.audioId,
+      memoryId: echo.memoryId,
+    };
+    autoOpenTriggered.current = false;
   }, [clearAutoOpen, requestPresentation]);
+
+  useEffect(() => {
+    const target = autoOpenTarget.current;
+    if (!presentationAudio || !target || !soundEcho) return;
+    if (target.session !== playbackSession.current) return;
+    if (target.audioId !== soundEcho.audioId) return;
+    if (manualOverride.current || autoOpenTriggered.current || audioEndedRef.current) return;
+
+    setAutoOpenPending(true);
+    const audio = presentationAudio;
+
+    const tick = () => {
+      const currentTarget = autoOpenTarget.current;
+      if (
+        !currentTarget ||
+        currentTarget.session !== playbackSession.current ||
+        manualOverride.current ||
+        audioEndedRef.current ||
+        phaseRef.current !== 'experience'
+      ) {
+        autoOpenFrame.current = null;
+        setAutoOpenPending(false);
+        return;
+      }
+
+      const duration = audio.duration;
+      if (!audio.paused && Number.isFinite(duration) && duration > 0) {
+        const remainingTime = duration - audio.currentTime;
+        if (remainingTime <= AUTO_WHEEL_OPEN_REMAINING_SECONDS) {
+          autoOpenTriggered.current = true;
+          autoOpenFrame.current = null;
+          setAutoOpenPending(false);
+          if (
+            wheelPhaseRef.current === 'closed' &&
+            soundEchoRef.current?.audioId === currentTarget.audioId
+          ) {
+            const index = memoryFragments.findIndex(
+              (fragment) => fragment.id === currentTarget.memoryId
+            );
+            if (index >= 0) wheelRef.current?.openToSection(index);
+          }
+          return;
+        }
+      }
+      autoOpenFrame.current = requestAnimationFrame(tick);
+    };
+
+    if (autoOpenFrame.current !== null) cancelAnimationFrame(autoOpenFrame.current);
+    autoOpenFrame.current = requestAnimationFrame(tick);
+    return () => {
+      if (autoOpenFrame.current !== null) cancelAnimationFrame(autoOpenFrame.current);
+      autoOpenFrame.current = null;
+    };
+  }, [presentationAudio, soundEcho, phase]);
 
   const hideSoundEcho = useCallback(() => {
     if (!soundEchoRef.current || soundEchoTimer.current !== null) return;
@@ -578,7 +632,7 @@ export default function App() {
 
   useEffect(() => () => {
     if (soundEchoTimer.current !== null) window.clearTimeout(soundEchoTimer.current);
-    if (autoOpenTimer.current !== null) window.clearTimeout(autoOpenTimer.current);
+    if (autoOpenFrame.current !== null) cancelAnimationFrame(autoOpenFrame.current);
   }, []);
 
   /* ---------------------------------------------------------------- *

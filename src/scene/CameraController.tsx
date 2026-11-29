@@ -3,11 +3,6 @@ import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { cameraConfig } from '../config/cameraConfig';
 import { CameraLookInput, type LookDelta } from './cameraInput';
-import {
-  reportCameraPush,
-  resetCameraPush,
-  setCameraPushEnabled,
-} from './cameraWind';
 
 /** World up, used for yaw and for deriving the camera's right axis. */
 const UP = new THREE.Vector3(0, 1, 0);
@@ -63,19 +58,6 @@ export function CameraController({
   const pitch = useRef(0);
   const targetYaw = useRef(0);
   const targetPitch = useRef(0);
-  /** Last world position, for actual forward dolly movement; no new input path. */
-  const previousCameraPosition = useRef(
-    new THREE.Vector3(...cameraConfig.initialPosition)
-  );
-  /** Reused displacement vector: no per-frame allocation. */
-  const cameraDisplacement = useRef(new THREE.Vector3());
-  /** Previous applied view direction, for signed forward-distance projection. */
-  const previousCameraForward = useRef(
-    new THREE.Vector3(...cameraConfig.target)
-      .sub(new THREE.Vector3(...cameraConfig.initialPosition))
-      .normalize()
-  );
-
   /** Reused output object: no per-frame allocation for look deltas. */
   const input = useRef(new CameraLookInput());
   const lookDelta = useRef<LookDelta>({ yaw: 0, pitch: 0 });
@@ -104,16 +86,13 @@ export function CameraController({
 
   useEffect(() => {
     input.current.setFrozen(!enabled);
-    setCameraPushEnabled(enabled && !suspended);
     if (!enabled) {
       // Freeze exactly where the camera is; do not apply hidden movement.
       targetYaw.current = yaw.current;
       targetPitch.current = pitch.current;
       targetZoom.current = zoom.current;
-      previousCameraPosition.current.copy(camera.position);
-      previousCameraForward.current.copy(target).sub(camera.position).normalize();
     }
-  }, [camera, enabled, suspended, target]);
+  }, [enabled]);
 
   useEffect(() => {
     const element = gl.domElement;
@@ -141,8 +120,6 @@ export function CameraController({
     // Drop input during the entrance and wheel/story freezes.
     if (suspended || !enabled) {
       input.current.clear();
-      previousCameraPosition.current.copy(camera.position);
-      previousCameraForward.current.copy(target).sub(camera.position).normalize();
       return;
     }
 
@@ -194,15 +171,6 @@ export function CameraController({
 
     camera.lookAt(camera.position.clone().add(viewDir));
 
-    // Only real dolly/forward movement reaches here: yaw and pitch rotate the
-    // view without moving the camera position. Dotting the world-position
-    // delta with the previously applied view direction gives signed forward
-    // distance; the point-cloud field turns accumulated distance into a push.
-    cameraDisplacement.current.copy(camera.position).sub(previousCameraPosition.current);
-    reportCameraPush(cameraDisplacement.current.dot(previousCameraForward.current));
-    previousCameraForward.current.copy(viewDir);
-    previousCameraPosition.current.copy(camera.position);
-
     onUpdate?.({ camera: camera as THREE.PerspectiveCamera, target });
   });
 
@@ -221,9 +189,6 @@ export function CameraController({
     zoom.current = 1;
     targetZoom.current = 1;
     input.current.clear();
-    resetCameraPush();
-    previousCameraPosition.current.copy(camera.position);
-    previousCameraForward.current.copy(target).sub(camera.position).normalize();
   }, [suspended, camera, target]);
 
   return null;

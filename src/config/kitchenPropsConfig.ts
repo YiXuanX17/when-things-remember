@@ -31,6 +31,8 @@ export interface KitchenPropConfig {
   /** Original audio asset, when this object has a real recording. */
   audioUrl?: string;
   volume?: number;
+  /** Large recordings are fetched on first click instead of during page load. */
+  preloadAudio?: boolean;
   memoryId?: string;
 }
 
@@ -56,6 +58,11 @@ export const kitchenPropsConfig: readonly KitchenPropConfig[] = [
     foregroundQuaternion: [0.38268343, 0, 0, 0.92387953],
     // v2.15: replace v2.13's 1.3; still applied to the original measured scale.
     foregroundScaleMultiplier: 1.4,
+    // PRD 3.3: original Pan recording, loaded on first click to keep the
+    // initial page payload unchanged.
+    audioUrl: assetUrl('assets/audio/pan.wav'),
+    volume: 0.85,
+    preloadAudio: false,
   },
   {
     id: 'phone',
@@ -78,6 +85,10 @@ export const kitchenPropsConfig: readonly KitchenPropConfig[] = [
     // face's projected long axis. It maps that pair to camera +Z / +Y after
     // the resting localRotation, so the keypad faces the viewer upright.
     foregroundQuaternion: [0.47412614, -0.53855031, -0.46535756, 0.51827629],
+    // PRD 3.3: original Mobile Phone recording, loaded on first click.
+    audioUrl: assetUrl('assets/audio/phone.wav'),
+    volume: 0.85,
+    preloadAudio: false,
   },
   {
     id: 'plate',
@@ -92,6 +103,10 @@ export const kitchenPropsConfig: readonly KitchenPropConfig[] = [
     // squarely toward the camera while keeping the rim level.
     foregroundQuaternion: [0.70710678, 0, 0, 0.70710678],
     foregroundScaleMultiplier: 1.3,
+    // PRD 3.3: original Plate recording, loaded on first click.
+    audioUrl: assetUrl('assets/audio/plate.wav'),
+    volume: 0.85,
+    preloadAudio: false,
   },
   {
     id: 'notebook',

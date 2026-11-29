@@ -1,10 +1,16 @@
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { pointCloudConfig } from '../config/pointCloudConfig';
 import { cameraConfig } from '../config/cameraConfig';
 import { usePointCloud } from './usePointCloud';
-import { readCameraPush, type CameraPushInput } from './cameraWind';
+import {
+  readPointerWind,
+  reportPointerWind,
+  resetPointerWind,
+  setPointerWindEnabled,
+  type PointerWindInput,
+} from './pointerWind';
 import { BACKGROUND_LAYER, enableLayer } from './renderLayers';
 
 interface KitchenPointCloudProps {
@@ -28,10 +34,10 @@ const PUSH_HARD_LIMIT = PUSH_BOUNDS_DIAGONAL * pushConfig.hardDisplacementRatio;
 const PUSH_DEAD_ZONE = PUSH_BOUNDS_DIAGONAL * pushConfig.deadZoneDistanceRatio;
 
 /**
- * The camera itself sits in empty air inside the room bounds, so a push
- * centred on the camera has almost no nearby particles to affect. Project
- * forward to the calibrated look-at distance instead: that point sits inside
- * the visible kitchen surfaces, and it advances with the camera as it dollies.
+ * The pointer lives in screen space. Projecting its ray onto the camera's
+ * calibrated look-at plane gives a world point on the visible kitchen surface,
+ * which is then converted into the PLY's own local space before the GPU reads
+ * it as the disturbance centre.
  */
 const FOCUS_POINT = new THREE.Vector3(...cameraConfig.target);
 const FOCUS_PROBE_DISTANCE = new THREE.Vector3(...cameraConfig.initialPosition)
@@ -41,7 +47,7 @@ const FOCUS_PROBE_DISTANCE = new THREE.Vector3(...cameraConfig.initialPosition)
  * r169 PLYLoader supplies linear RGB. Preserve it without tint, outlier grade,
  * resampling or source edits. Size/depth behaviour is retained from v2.1.
  *
- * The camera-path displacement is evaluated only in this vertex shader, from
+ * The pointer displacement is evaluated only in this vertex shader, from
  * the original base position every frame; there is no cumulative drift.
  */
 export function KitchenPointCloud({
@@ -51,6 +57,7 @@ export function KitchenPointCloud({
   windEnabled = true,
 }: KitchenPointCloudProps) {
   const { pointCloud, error } = usePointCloud();
+  const { gl } = useThree();
   const pointsRef = useRef<THREE.Points>(null);
   const firstFrameReported = useRef(false);
   const onFirstFrameRef = useRef(onFirstFrame);
@@ -58,8 +65,12 @@ export function KitchenPointCloud({
   const windEnabledRef = useRef(windEnabled && pushConfig.enabled);
   windEnabledRef.current = windEnabled && pushConfig.enabled;
 
-  /** Reused push buffers: no per-frame vectors, arrays or React state. */
-  const pushInputRef = useRef<CameraPushInput>({ forwardDistance: 0 });
+  /** Reused pointer buffers: no per-frame vectors, arrays or React state. */
+  const pushInputRef = useRef<PointerWindInput>({ ndcX: 0, ndcY: 0, travel: 0 });
+  const raycasterRef = useRef(new THREE.Raycaster());
+  const pointerNdcRef = useRef(new THREE.Vector2());
+  const focusPlaneRef = useRef(new THREE.Plane());
+  const pointerWorldRef = useRef(new THREE.Vector3());
   const accumulatedStrengthRef = useRef(0);
   const displayStrengthRef = useRef(0);
   const sinceImpulseRef = useRef(0);
@@ -84,6 +95,23 @@ export function KitchenPointCloud({
   const focusProbeRef = useRef(new THREE.Vector3());
   const disturbanceLocalRef = useRef(new THREE.Vector3());
 
+  useEffect(() => {
+    const canvas = gl.domElement;
+    const onPointerMove = (event: PointerEvent) => reportPointerWind(event, canvas);
+    const onPointerLeave = () => resetPointerWind();
+    canvas.addEventListener('pointermove', onPointerMove, { passive: true });
+    canvas.addEventListener('pointerleave', onPointerLeave);
+    return () => {
+      canvas.removeEventListener('pointermove', onPointerMove);
+      canvas.removeEventListener('pointerleave', onPointerLeave);
+      resetPointerWind();
+    };
+  }, [gl]);
+
+  useEffect(() => {
+    setPointerWindEnabled(windEnabled && pushConfig.enabled);
+  }, [windEnabled]);
+
   const material = useMemo(() => new THREE.ShaderMaterial({
     uniforms: {
       uPointSize: { value: pointCloudConfig.pointSize },
@@ -92,7 +120,7 @@ export function KitchenPointCloud({
       uProjectionScale: { value: 1 },
       uEncodeOutput: { value: true },
       uDisturbanceCenter: { value: new THREE.Vector3() },
-      uCameraForward: { value: new THREE.Vector3(0, 0, -1) },
+      uPlaneNormal: { value: new THREE.Vector3(0, 0, -1) },
       uPushStrength: { value: 0 },
       uPushTime: { value: 0 },
       uInfluenceRadius: { value: PUSH_INFLUENCE_RADIUS },
@@ -103,7 +131,7 @@ export function KitchenPointCloud({
     },
     vertexShader: /* glsl */ `
       uniform float uPointSize, uMaxPointSize, uNearFadeDepth, uProjectionScale;
-      uniform vec3 uDisturbanceCenter, uCameraForward;
+      uniform vec3 uDisturbanceCenter, uPlaneNormal;
       uniform float uPushStrength, uPushTime, uInfluenceRadius;
       uniform float uMaxDisplacement, uHardDisplacement, uTangentialScale;
       uniform bool uPushActive;
@@ -118,22 +146,21 @@ export function KitchenPointCloud({
           float dist = length(relative);
           float influence = 1.0 - smoothstep(uInfluenceRadius * 0.12, uInfluenceRadius, dist);
           if (influence > 0.0) {
-            // Radial motion lives in the plane perpendicular to the camera
-            // forward axis, so particles open a path around the camera rather
-            // than being pushed deeper into the scene.
-            float depthOffset = dot(relative, uCameraForward);
-            vec3 radial = relative - uCameraForward * depthOffset;
+            // Radial motion lives in the plane facing the viewer, so particles
+            // open a local gap around the pointer instead of moving in depth.
+            float depthOffset = dot(relative, uPlaneNormal);
+            vec3 radial = relative - uPlaneNormal * depthOffset;
             float radialLen = length(radial);
             vec3 radialDirection;
             if (radialLen < 0.0001) {
-              vec3 helper = abs(uCameraForward.y) < 0.9
+              vec3 helper = abs(uPlaneNormal.y) < 0.9
                 ? vec3(0.0, 1.0, 0.0)
                 : vec3(1.0, 0.0, 0.0);
-              radialDirection = normalize(cross(uCameraForward, helper));
+              radialDirection = normalize(cross(uPlaneNormal, helper));
             } else {
               radialDirection = radial / radialLen;
             }
-            vec3 tangentDirection = normalize(cross(uCameraForward, radialDirection));
+            vec3 tangentDirection = normalize(cross(uPlaneNormal, radialDirection));
 
             float flow = 0.92 + 0.08 * sin(uPushTime * 1.7 + radialLen * 7.0);
             float depthVariation = 0.86 + 0.14 * cos(depthOffset * 5.0 + uPushTime * 1.1);
@@ -190,9 +217,12 @@ export function KitchenPointCloud({
     state.camera.getWorldDirection(cameraForwardWorldRef.current);
     if (points) points.updateWorldMatrix(true, false);
 
-    readCameraPush(pushInputRef.current);
-    const forwardDistance = windEnabledRef.current ? pushInputRef.current.forwardDistance : 0;
-    const normalizedImpulse = Math.max(0, forwardDistance - PUSH_DEAD_ZONE) / PUSH_BOUNDS_DIAGONAL;
+    readPointerWind(pushInputRef.current);
+    // Screen travel is converted through the calibrated view distance so the
+    // existing world-space impulse tuning stays unchanged.
+    const pointerTravel = windEnabledRef.current ? pushInputRef.current.travel : 0;
+    const worldEquivalentTravel = pointerTravel * FOCUS_PROBE_DISTANCE;
+    const normalizedImpulse = Math.max(0, worldEquivalentTravel - PUSH_DEAD_ZONE) / PUSH_BOUNDS_DIAGONAL;
     if (normalizedImpulse > 0) {
       accumulatedStrengthRef.current = Math.min(
         1,
@@ -225,10 +255,24 @@ export function KitchenPointCloud({
         focusProbeRef.current
           .copy(state.camera.position)
           .addScaledVector(cameraForwardWorldRef.current, FOCUS_PROBE_DISTANCE);
-        points.worldToLocal(focusProbeRef.current);
-        // Clamp in PLY-local space: the world AABB of a rotated box is larger
-        // than the box itself and can place the centre outside the point cloud.
-        coreBoundsRef.current.clampPoint(focusProbeRef.current, disturbanceLocalRef.current);
+        focusPlaneRef.current.setFromNormalAndCoplanarPoint(
+          cameraForwardWorldRef.current,
+          focusProbeRef.current
+        );
+        pointerNdcRef.current.set(pushInputRef.current.ndcX, pushInputRef.current.ndcY);
+        raycasterRef.current.setFromCamera(pointerNdcRef.current, state.camera);
+        if (raycasterRef.current.ray.intersectPlane(
+          focusPlaneRef.current,
+          pointerWorldRef.current
+        )) {
+          points.worldToLocal(pointerWorldRef.current);
+          // Clamp in PLY-local space: the world AABB of a rotated box is larger
+          // than the box itself and can place the centre outside the cloud.
+          coreBoundsRef.current.clampPoint(pointerWorldRef.current, disturbanceLocalRef.current);
+        } else {
+          points.worldToLocal(focusProbeRef.current);
+          coreBoundsRef.current.clampPoint(focusProbeRef.current, disturbanceLocalRef.current);
+        }
         inverseMatrixRef.current.copy(points.matrixWorld).invert();
         cameraForwardLocalRef.current
           .copy(cameraForwardWorldRef.current)
@@ -242,7 +286,7 @@ export function KitchenPointCloud({
     if (active) {
       pushTimeRef.current += frameDelta * pushConfig.pulseSpeed;
       material.uniforms.uDisturbanceCenter.value.copy(disturbanceLocalRef.current);
-      material.uniforms.uCameraForward.value.copy(cameraForwardLocalRef.current);
+      material.uniforms.uPlaneNormal.value.copy(cameraForwardLocalRef.current);
       material.uniforms.uPushTime.value = pushTimeRef.current;
     }
 

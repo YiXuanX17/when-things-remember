@@ -120,7 +120,7 @@ function KitchenProp({
     asset: audioAsset,
     onSoundStart,
     onSoundEnd,
-    preload: !!audioAsset,
+    preload: config.preloadAudio ?? !!audioAsset,
     label: config.id,
   });
 
