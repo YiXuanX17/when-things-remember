@@ -41,8 +41,8 @@ export const memoryFragments: MemoryFragment[] = [
       heading: 'Aki',
       lead:
         'Hirano et al. (2025) analyzed 13 diaries kept by Aki, a woman living alone with Alzheimer, to explore how she used daily writing to document her life, support her memory, and maintain her sense of self. Across all 13 diaries, the most frequently occurring term was:',
-      emphasis: '1,145',
-      emphasisLabel: '"Jibun", 自分, Self / Myself',
+     emphasis: '「自分」, 1, 145 times',
+      emphasisLabel: '("Jibun", I / Self)',
       paragraphs: [
         'As her memory declined, Aki became increasingly aware of her difficulty recalling recent events. Through keeping a diary, organizing her thoughts, and maintaining a daily routine, she attempted to preserve her dignity, independence, and sense of self.',
         'Aki frequently recorded the current time, date, and daily activities in an effort to orient herself — confirming where she was, what time it was, and what had happened that day. In one diary entry, she wrote: "From now on, I should write down right away. Before I forget."',

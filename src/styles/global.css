@@ -731,7 +731,7 @@ canvas {
 .story-panel__stat-number {
   display: block;
   font-family: var(--serif);
-  font-size: var(--story-stat-size);
+  font-size: var(--story-title-size);
   font-weight: 700;
   line-height: 1;
   letter-spacing: 0.01em;
