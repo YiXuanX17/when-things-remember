@@ -3,7 +3,7 @@
 An interactive WebGL experience exploring Alzheimer's disease through everyday
 objects and fragmented memories. The viewer enters a photogrammetric
 reconstruction of a kitchen in Hong Kong, China, waits for the room to settle around
-them, then turns to find a floating kettle that remembers a sound.
+them.
 
 ---
 
