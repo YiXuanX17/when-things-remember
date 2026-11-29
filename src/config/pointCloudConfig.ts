@@ -210,34 +210,12 @@ export const pointCloudConfig = {
   blending: 'normal' as const,
 
   /**
-   * Camera-path radial displacement field. Forward dolly translation adds a
-   * temporary impulse; a local perpendicular radial field opens space around
-   * the camera and then recovers exactly to the original base positions.
-   * `enabled` restores the original rendering.
+   * Continuous ambient undulation for the whole PLY. The vertex shader adds
+   * three slow, position-phased waves to the original base position; this
+   * amplitude is about 0.07% of the measured 3.74-unit diagonal, small enough
+   * to keep the kitchen silhouette stable.
    */
-  wind: {
-    enabled: true,
-    /** Measured source bounds, used once for the world box and scale ratios. */
-    sourceBoundsSize: [1.643, 2.827388, 1.961] as [number, number, number],
-    /** 18% of the PLY diagonal: local influence around the disturbance point. */
-    influenceRadiusRatio: 0.18,
-    /** Ignore sub-threshold dolly noise, in PLY diagonals per frame. */
-    deadZoneDistanceRatio: 0.0008,
-    /** Accumulated forward distance -> push strength gain. */
-    impulseGain: 9,
-    /** Keep the current disturbance briefly before decay begins. */
-    holdSeconds: 0.08,
-    /** Rise and recovery time constants, in seconds. */
-    responseSeconds: 0.1,
-    recoverySeconds: 1.05,
-    /** 2.5% nominal / 3% hard-limit displacement of the PLY diagonal. */
-    displacementRatio: 0.025,
-    hardDisplacementRatio: 0.03,
-    /** Subtle curved flow around the camera, relative to radial motion. */
-    tangentialScale: 0.14,
-    /** Keep the inactive branch strictly at the original base positions. */
-    activeCutoff: 0.0008,
-    /** Slow coherent variation; never random per-frame jitter. */
-    pulseSpeed: 1.6,
+  ambient: {
+    amplitude: 0.0025,
   },
 } as const;

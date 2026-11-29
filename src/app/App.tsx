@@ -770,7 +770,6 @@ export default function App() {
           onReady={handlePointCloudReady}
           onFirstFrame={handleFirstPointCloudFrame}
           onError={handleFatalError}
-          windEnabled={isInteractive && !backgroundFrozen && !isPaused}
         />
 
         <AudioReactiveParticleField
