@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
+import {
+  connectMediaElement,
+  disconnectMediaElement,
+  getSharedAudioRuntime,
+} from '../audio/sharedAudio';
 import { PARTICLE_LAYER } from './renderLayers';
 
 /**
@@ -229,12 +234,6 @@ export function AudioReactiveParticleField({
   const analyserRef = useRef<AnalyserNode | null>(null);
   const dataRef = useRef<Uint8Array<ArrayBuffer> | null>(null);
   const bandsRef = useRef<FrequencyBands | null>(null);
-  const audioRuntimeRef = useRef<{
-    context: AudioContext;
-    analyser: AnalyserNode;
-    sources: WeakMap<HTMLAudioElement, MediaElementAudioSourceNode>;
-    connected: HTMLAudioElement | null;
-  } | null>(null);
 
   const lowRef = useRef(0);
   const midRef = useRef(0);
@@ -314,56 +313,17 @@ export function AudioReactiveParticleField({
     [geometry, material, backdropGeometry, backdropMaterial]
   );
 
-  // One analyser and one AudioContext for the whole component lifetime.
-  // A MediaElementAudioSourceNode can only be created once per audio element,
-  // so keep it per element and reconnect it across presentations.
+  // The analyser is shared with decoded-buffer playback, so it stays live even
+  // when no legacy HTMLAudioElement is presented.
   useEffect(() => {
-    if (!audioElement) {
-      const runtime = audioRuntimeRef.current;
-      if (runtime?.connected) {
-        runtime.sources.get(runtime.connected)?.disconnect();
-        runtime.connected = null;
-      }
+    const shared = getSharedAudioRuntime();
+    if (!shared) {
       analyserRef.current = null;
       return;
     }
-
-    const AudioContextCtor =
-      window.AudioContext ??
-      (window as unknown as { webkitAudioContext?: typeof AudioContext })
-        .webkitAudioContext;
-    if (!AudioContextCtor) return;
-
-    let runtime = audioRuntimeRef.current;
-    if (!runtime) {
-      const context = new AudioContextCtor();
-      const analyser = context.createAnalyser();
-      analyser.fftSize = 1024;
-      analyser.smoothingTimeConstant = 0.72;
-      analyser.connect(context.destination);
-      runtime = { context, analyser, sources: new WeakMap(), connected: null };
-      audioRuntimeRef.current = runtime;
-    }
-
-    const { context, analyser } = runtime;
-    if (runtime.connected && runtime.connected !== audioElement) {
-      runtime.sources.get(runtime.connected)?.disconnect();
-      runtime.connected = null;
-    }
-    if (runtime.connected !== audioElement) {
-      let source = runtime.sources.get(audioElement);
-      if (!source) {
-        try {
-          source = context.createMediaElementSource(audioElement);
-          runtime.sources.set(audioElement, source);
-        } catch {
-          analyserRef.current = null;
-          return;
-        }
-      }
-      source.connect(analyser);
-      runtime.connected = audioElement;
-    }
+    const { context, analyser } = shared;
+    if (audioElement) connectMediaElement(audioElement);
+    else disconnectMediaElement();
 
     const binCount = analyser.frequencyBinCount;
     const binHz = context.sampleRate / analyser.fftSize;
@@ -382,12 +342,7 @@ export function AudioReactiveParticleField({
   }, [audioElement]);
 
   useEffect(() => () => {
-    const runtime = audioRuntimeRef.current;
-    if (!runtime) return;
-    if (runtime.connected) runtime.sources.get(runtime.connected)?.disconnect();
-    runtime.analyser.disconnect();
-    void runtime.context.close();
-    audioRuntimeRef.current = null;
+    disconnectMediaElement();
     analyserRef.current = null;
     dataRef.current = null;
     bandsRef.current = null;

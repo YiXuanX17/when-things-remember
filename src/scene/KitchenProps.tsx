@@ -115,6 +115,7 @@ function KitchenProp({
   const {
     trigger: triggerAudio,
     getAudioElement,
+    getAudioClock,
     stopAudio,
   } = useObjectAudio(interaction, {
     asset: audioAsset,
@@ -254,6 +255,7 @@ function KitchenProp({
       enter: baseHandle.enter,
       returnToOriginal: baseHandle.returnToOriginal,
       getAudioElement,
+      getAudioClock,
       stopAudio,
       dispose: baseHandle.dispose,
     };
@@ -264,7 +266,7 @@ function KitchenProp({
       localRadius,
     });
     return () => baseHandle.dispose?.();
-  }, [camera, config, getAudioElement, object, stopAudio, transform]);
+  }, [camera, config, getAudioClock, getAudioElement, object, stopAudio, transform]);
 
   useEffect(() => {
     if (!presentationRig) return;

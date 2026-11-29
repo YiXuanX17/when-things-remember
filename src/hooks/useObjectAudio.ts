@@ -1,4 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  getSharedAudioRuntime,
+  loadAudioBuffer,
+  type AudioPlaybackClock,
+} from '../audio/sharedAudio';
 import type {
   InteractionCapture,
   SoundEchoTrigger,
@@ -17,7 +22,7 @@ interface ObjectAudioOptions {
   onSoundEnd?: (audioId?: string) => void;
   /** Object-specific guard, e.g. the Kettle's idle presentation state. */
   canStart?: () => boolean;
-  /** Fetch the small compressed clip before the first gesture. */
+  /** Fetch and decode compressed clips or FLAC buffers before use. */
   preload?: boolean;
   label?: string;
 }
@@ -26,18 +31,21 @@ export interface ObjectAudioController {
   playing: boolean;
   /** Must be called synchronously from the user gesture. */
   trigger: (capture?: InteractionCapture) => void;
-  /** Exposed once to the existing shared analyser/particle environment. */
+  /** Legacy media-element route; null for decoded-buffer playback. */
   getAudioElement: () => HTMLAudioElement | null;
+  /** Playback clock used by the Memory Wheel timing monitor. */
+  getAudioClock: () => AudioPlaybackClock | null;
   stopAudio: () => void;
 }
+
+const FLAC_URL = /\.flac(?:$|[?#])/i;
 
 /**
  * One playback implementation shared by every audio-backed kitchen object.
  *
- * The Kettle's original semantics are preserved exactly: one lazily created
- * HTMLAudioElement, pending/rejection cleanup, the same ended/pause/error
- * route, and a Sound Echo trigger only after `play()` has resolved. Notebook
- * uses this same controller instead of introducing a second audio system.
+ * Media-element assets keep their original semantics exactly. FLAC assets use
+ * the same AudioContext/analyser through a cached AudioBuffer and a
+ * BufferSource, with no per-frame CPU work and no second playback system.
  */
 export function useObjectAudio(
   interaction: ObjectInteractionConfig | null,
@@ -55,12 +63,22 @@ export function useObjectAudio(
   } | null>(null);
   const playbackPending = useRef(false);
   const playbackStarted = useRef(false);
+  const mountedRef = useRef(true);
   const [playing, setPlaying] = useState(false);
+
+  const bufferRef = useRef<AudioBuffer | null>(null);
+  const bufferPromiseRef = useRef<Promise<AudioBuffer> | null>(null);
+  const sourceRef = useRef<AudioBufferSourceNode | null>(null);
+  const gainRef = useRef<GainNode | null>(null);
+  const sourceStartedAt = useRef(0);
+  const sourceOffset = useRef(0);
+  const sourcePlaying = useRef(false);
+  const clockRef = useRef<AudioPlaybackClock | null>(null);
 
   const ensureAudio = useCallback(() => {
     if (audioRef.current) return audioRef.current;
     const asset = optionsRef.current.asset;
-    if (!asset) return null;
+    if (!asset || FLAC_URL.test(asset.url)) return null;
 
     const audio = new Audio();
     audio.preload = optionsRef.current.preload ? 'auto' : 'none';
@@ -89,17 +107,99 @@ export function useObjectAudio(
   }, []);
 
   useEffect(() => {
-    if (optionsRef.current.preload) ensureAudio();
-  }, [ensureAudio]);
+    mountedRef.current = true;
+    const asset = optionsRef.current.asset;
+    if (optionsRef.current.preload && asset && FLAC_URL.test(asset.url)) {
+      const pending = loadAudioBuffer(asset.url);
+      bufferPromiseRef.current = pending;
+      void pending
+        ?.then((buffer) => {
+          if (mountedRef.current) bufferRef.current = buffer;
+        })
+        .catch(() => {});
+    }
+  }, []);
 
   const trigger = useCallback((capture?: InteractionCapture) => {
     const config = interactionRef.current;
+    const asset = optionsRef.current.asset;
+    if (!config || !asset) return;
+    if (playbackPending.current || (optionsRef.current.canStart?.() === false)) return;
+
+    if (FLAC_URL.test(asset.url)) {
+      if (sourcePlaying.current) return;
+      playbackPending.current = true;
+      playbackStarted.current = true;
+      setPlaying(true);
+
+      const fail = () => {
+        playbackPending.current = false;
+        playbackStarted.current = false;
+        setPlaying(false);
+        console.warn(`[${optionsRef.current.label ?? config.id}] FLAC playback failed`);
+      };
+      const pending = bufferPromiseRef.current ?? loadAudioBuffer(asset.url);
+      bufferPromiseRef.current = pending;
+      if (!pending) {
+        fail();
+        return;
+      }
+      void pending.then((buffer) => {
+        if (!mountedRef.current) return;
+        bufferRef.current = buffer;
+        const shared = getSharedAudioRuntime();
+        if (!shared) {
+          fail();
+          return;
+        }
+        void shared.context.resume().catch(() => {});
+        const source = shared.context.createBufferSource();
+        const gain = shared.context.createGain();
+        source.buffer = buffer;
+        gain.gain.value = asset.volume;
+        source.connect(gain);
+        gain.connect(shared.analyser);
+        source.onended = () => {
+          if (sourceRef.current !== source) return;
+          sourceRef.current = null;
+          gainRef.current = null;
+          sourcePlaying.current = false;
+          playbackPending.current = false;
+          playbackStarted.current = false;
+          setPlaying(false);
+          optionsRef.current.onSoundEnd?.(config.audioId);
+        };
+        try {
+          source.start(0, 0);
+        } catch {
+          source.disconnect();
+          gain.disconnect();
+          fail();
+          return;
+        }
+        sourceRef.current = source;
+        gainRef.current = gain;
+        sourceStartedAt.current = shared.context.currentTime;
+        sourceOffset.current = 0;
+        sourcePlaying.current = true;
+        playbackPending.current = false;
+        setPlaying(true);
+        optionsRef.current.onSoundStart?.({
+          objectId: config.objectId,
+          audioId: config.audioId,
+          memoryId: config.memoryId,
+          x: capture?.x ?? window.innerWidth / 2,
+          y: capture?.y ?? window.innerHeight / 2,
+          ...(capture?.canvasU !== undefined ? { canvasU: capture.canvasU } : {}),
+          ...(capture?.canvasV !== undefined ? { canvasV: capture.canvasV } : {}),
+        });
+      }).catch(fail);
+      return;
+    }
+
+    // Legacy media-element route: Kettle and Notebook are unchanged.
     const audio = ensureAudio();
-    if (!config || !audio) return;
-
-    // Guard against duplicate playback and duplicate presentation sessions.
-    if (playbackPending.current || !audio.paused || (optionsRef.current.canStart?.() === false)) return;
-
+    if (!audio) return;
     playbackPending.current = true;
     playbackStarted.current = true;
     setPlaying(true);
@@ -123,16 +223,74 @@ export function useObjectAudio(
       setPlaying(false);
       console.warn(`[${optionsRef.current.label ?? config.id}] audio playback was blocked:`, error);
     });
-    // No scale pulse here: presentation owns the transform after the play
-    // promise resolves, so a competing tween would corrupt the capture.
   }, [ensureAudio]);
 
   const getAudioElement = useCallback(() => audioRef.current, []);
+
+  const getAudioClock = useCallback((): AudioPlaybackClock | null => {
+    const asset = optionsRef.current.asset;
+    if (!asset || !FLAC_URL.test(asset.url)) return audioRef.current;
+    if (!clockRef.current) {
+      clockRef.current = {
+        get duration() {
+          return bufferRef.current?.duration ?? 0;
+        },
+        get currentTime() {
+          const buffer = bufferRef.current;
+          if (!buffer) return 0;
+          if (!sourcePlaying.current) return sourceOffset.current;
+          const shared = getSharedAudioRuntime();
+          if (!shared) return sourceOffset.current;
+          return Math.min(
+            buffer.duration,
+            sourceOffset.current + shared.context.currentTime - sourceStartedAt.current
+          );
+        },
+        get paused() {
+          return !sourcePlaying.current;
+        },
+      };
+    }
+    return clockRef.current;
+  }, []);
+
   const stopAudio = useCallback(() => {
+    const asset = optionsRef.current.asset;
+    if (asset && FLAC_URL.test(asset.url)) {
+      const source = sourceRef.current;
+      sourcePlaying.current = false;
+      if (source) {
+        source.onended = null;
+        try { source.stop(); } catch { /* already stopped */ }
+        source.disconnect();
+      }
+      gainRef.current?.disconnect();
+      sourceRef.current = null;
+      gainRef.current = null;
+      playbackPending.current = false;
+      setPlaying(false);
+      if (playbackStarted.current) {
+        playbackStarted.current = false;
+        optionsRef.current.onSoundEnd?.(interactionRef.current?.audioId);
+      }
+      return;
+    }
     audioRef.current?.pause();
   }, []);
 
   useEffect(() => () => {
+    mountedRef.current = false;
+    const source = sourceRef.current;
+    if (source) {
+      source.onended = null;
+      try { source.stop(); } catch { /* already stopped */ }
+      source.disconnect();
+    }
+    gainRef.current?.disconnect();
+    sourceRef.current = null;
+    gainRef.current = null;
+    sourcePlaying.current = false;
+
     const entry = listenersRef.current;
     if (entry) {
       entry.audio.removeEventListener('ended', entry.reset);
@@ -146,5 +304,5 @@ export function useObjectAudio(
     playbackStarted.current = false;
   }, []);
 
-  return { playing, trigger, getAudioElement, stopAudio };
+  return { playing, trigger, getAudioElement, getAudioClock, stopAudio };
 }

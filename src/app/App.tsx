@@ -21,6 +21,7 @@ import {
   type ObjectPresentationConfig,
 } from '../config/interactions';
 import type { ObjectPresentationHandle } from '../scene/objectPresentation';
+import type { AudioPlaybackClock } from '../audio/sharedAudio';
 import { playDissolutionTransition } from '../animation/entranceTimeline';
 import { cameraConfig } from '../config/cameraConfig';
 import {
@@ -161,6 +162,9 @@ export default function App() {
   /** Existing Kettle playback element, observed by the particle field only. */
   const [presentationAudio, setPresentationAudio] =
     useState<HTMLAudioElement | null>(null);
+  /** Unified playback clock for media-element and cached FLAC buffer playback. */
+  const [presentationClock, setPresentationClock] =
+    useState<AudioPlaybackClock | null>(null);
   const [fatalError, setFatalError] = useState<string | null>(null);
 
   /** Live pointer target in viewport pixels for the always-mounted cursor. */
@@ -408,6 +412,9 @@ export default function App() {
     // The particle environment observes whichever object owns the active
     // presentation; only Notebook and Kettle expose a real audio element.
     setPresentationAudio(entry.handle.getAudioElement?.() ?? null);
+    setPresentationClock(
+      entry.handle.getAudioClock?.() ?? entry.handle.getAudioElement?.() ?? null
+    );
     updatePresentationPhase('entering');
     setPresentationObjectId(objectId);
     animatePresentationFrost(
@@ -443,6 +450,7 @@ export default function App() {
       updatePresentationPhase('idle');
       setPresentationObjectId(null);
       setPresentationAudio(null);
+      setPresentationClock(null);
       const nextObjectId = queuedPresentationRef.current;
       queuedPresentationRef.current = null;
       if (nextObjectId) beginPresentationRef.current(nextObjectId);
@@ -482,10 +490,10 @@ export default function App() {
       // A successful audio.play() arriving after the click that already
       // started this presentation must not toggle it straight back out.
       if (!userInitiated) return;
-      const audio = objectId === kettleInteraction.objectId
+      const clock = objectId === kettleInteraction.objectId
         ? kettlePresentationRef.current?.getAudioElement()
-        : presentationObjectsRef.current.get(objectId)?.handle.getAudioElement?.();
-      if (audio && !audio.paused) stopPresentationAudio(objectId);
+        : presentationObjectsRef.current.get(objectId)?.handle.getAudioClock?.();
+      if (clock && !clock.paused) stopPresentationAudio(objectId);
       else endPresentation(objectId);
       return;
     }
@@ -497,10 +505,10 @@ export default function App() {
     }
 
     queuedPresentationRef.current = objectId;
-    const audio = activeId === kettleInteraction.objectId
+    const clock = activeId === kettleInteraction.objectId
       ? kettlePresentationRef.current?.getAudioElement()
-      : presentationObjectsRef.current.get(activeId)?.handle.getAudioElement?.();
-    if (audio && !audio.paused) stopPresentationAudio(activeId);
+      : presentationObjectsRef.current.get(activeId)?.handle.getAudioClock?.();
+    if (clock && !clock.paused) stopPresentationAudio(activeId);
     else endPresentation(activeId);
   }, [endPresentation, markManualInteraction, stopPresentationAudio]);
 
@@ -552,13 +560,13 @@ export default function App() {
 
   useEffect(() => {
     const target = autoOpenTarget.current;
-    if (!presentationAudio || !target || !soundEcho) return;
+    if (!presentationClock || !target || !soundEcho) return;
     if (target.session !== playbackSession.current) return;
     if (target.audioId !== soundEcho.audioId) return;
     if (manualOverride.current || autoOpenTriggered.current || audioEndedRef.current) return;
 
     setAutoOpenPending(true);
-    const audio = presentationAudio;
+    const clock = presentationClock;
 
     const tick = () => {
       const currentTarget = autoOpenTarget.current;
@@ -574,9 +582,9 @@ export default function App() {
         return;
       }
 
-      const duration = audio.duration;
-      if (!audio.paused && Number.isFinite(duration) && duration > 0) {
-        const remainingTime = duration - audio.currentTime;
+      const duration = clock.duration;
+      if (!clock.paused && Number.isFinite(duration) && duration > 0) {
+        const remainingTime = duration - clock.currentTime;
         if (remainingTime <= AUTO_WHEEL_OPEN_REMAINING_SECONDS) {
           autoOpenTriggered.current = true;
           autoOpenFrame.current = null;
@@ -602,7 +610,7 @@ export default function App() {
       if (autoOpenFrame.current !== null) cancelAnimationFrame(autoOpenFrame.current);
       autoOpenFrame.current = null;
     };
-  }, [presentationAudio, soundEcho, phase]);
+  }, [presentationClock, soundEcho, phase]);
 
   const hideSoundEcho = useCallback(() => {
     if (!soundEchoRef.current || soundEchoTimer.current !== null) return;

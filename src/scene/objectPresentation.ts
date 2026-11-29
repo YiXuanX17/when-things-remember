@@ -4,6 +4,7 @@ import type {
   ObjectPresentationConfig,
 } from '../config/interactions';
 import type { ObjectTransformSnapshot } from '../app/experienceState';
+import type { AudioPlaybackClock } from '../audio/sharedAudio';
 import {
   BACKGROUND_LAYER,
   FOREGROUND_LAYER,
@@ -21,6 +22,8 @@ export interface ObjectPresentationHandle {
   ) => void;
   /** Present only when an original recording is mapped to this object. */
   getAudioElement?: () => HTMLAudioElement | null;
+  /** Unified clock for media-element and decoded-buffer playback. */
+  getAudioClock?: () => AudioPlaybackClock | null;
   /** Stops that recording through the shared playback architecture. */
   stopAudio?: () => void;
   dispose?: () => void;
