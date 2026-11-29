@@ -1379,12 +1379,17 @@ function PauseMenu({ isPaused, onPauseChange }: PauseMenuProps) {
               <p>[ ESC ] — RESUME / BACK</p>
             </div>
           ) : (
-            <section className="pause-about">
+                      <section className="pause-about">
               <h2>ABOUT</h2>
-              <p>WHEN THINGS REMEMBER</p>
               <p>
-                An interactive memory space exploring the relationship
-                between objects, memories and fragmented recollections.
+                When Things Remember begins in a traditional Hong Kong-style kitchen—a familiar domestic space shaped by everyday chores, household objects, and memories.
+                <br></br><br></br>
+                Rather than representing a specific home, this kitchen serves as a shared setting. The project draws inspiration from the often-overlooked role of the "homemaker"—those who shoulder the bulk of the daily labor required to keep a household running. Through five common household items, the project explores five distinct challenges posed by cognitive impairment and examines how these challenges affect daily life.
+                <br></br><br></br>
+                Language plays a pivotal role in this experience. The written materials, oral monologues, and true stories featured in the project emerge from diverse linguistic and cultural backgrounds. Rather than being confined to a single region or culture, these voices converge to reveal a shared human experience that transcends linguistic and cultural boundaries.
+                <br></br><br></br>
+                Although these stories are rooted in a Hong Kong kitchen, their resonance is universal: they explore the nature of memory, the rhythms of daily life, and the profound connections between the people who hold a family together.
+
               </p>
               <button type="button" onClick={() => setShowAbout(false)}>
                 ← BACK
