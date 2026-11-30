@@ -402,8 +402,8 @@ canvas {
    ------------------------------------------------------------------ */
 
 .memory-wheel {
-  /* PRD 3.11: same shadow shape as --shadow, with 30% stronger black alpha. */
-  --wheel-text-shadow: 0 1.4px 7px rgba(25, 23, 21, 0.78);
+  /* PRD 3.12: another 30% strength request, capped at CSS alpha maximum 1. */
+  --wheel-text-shadow: 0 1.4px 7px rgba(25, 23, 21, 1);
   position: absolute;
   z-index: 20;
   pointer-events: none;

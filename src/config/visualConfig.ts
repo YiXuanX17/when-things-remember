@@ -294,8 +294,8 @@ export const textShadowConfig = {
 /** Builds the CSS `text-shadow` value used across the site. */
 export const globalTextShadow = `0 ${textShadowConfig.offsetY}px ${textShadowConfig.blur}px ${textShadowConfig.color}`;
 
-/** PRD 3.11: Memory Wheel shadow is exactly 30% stronger, with the same direction, offset and blur. */
-const wheelShadowAlpha = Number((textShadowAlpha * 1.3).toFixed(2));
+/** PRD 3.12: another 30% (0.78 × 1.3 = 1.014), capped at CSS alpha maximum 1, with the same direction, offset and blur. */
+const wheelShadowAlpha = Math.min(1, Number((textShadowAlpha * 1.3 * 1.3).toFixed(3)));
 export const wheelTextShadow = `0 ${textShadowConfig.offsetY}px ${textShadowConfig.blur}px rgba(25, 23, 21, ${wheelShadowAlpha})`;
 
 /* ------------------------------------------------------------------ *

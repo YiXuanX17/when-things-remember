@@ -639,6 +639,11 @@ export default function App() {
     const endedAudioId = audioId ?? soundEchoRef.current?.audioId;
     if (endedAudioId) {
       stopSoundEcho(endedAudioId);
+      // PRD 3.12: retract with the return animation started by endPresentation below.
+      // Wheel.close() ignores repeated calls while already closing or closed.
+      if (wheelPhaseRef.current === 'open' || wheelPhaseRef.current === 'opening') {
+        wheelRef.current?.close();
+      }
       endPresentation(findInteractionByAudioId(endedAudioId)?.objectId ?? null);
     }
 
